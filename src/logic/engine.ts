@@ -5,6 +5,7 @@ import {
     estimateBasicPensionAnnualManYen,
     estimateEmployeePensionAnnualManYen,
     capContributionByPolicyRules,
+    estimateIncomeAmountManYen,
     PolicyContext
 } from '../rules/policyRules';
 import investmentRules from '../rules/investment.json';
@@ -154,10 +155,28 @@ const getSpouseDeductionYen = (spouseIncomeManYen: number, taxpayerIncomeManYen:
     return 0;
 };
 
-const getDependentDeductionYen = (age: number): number => {
-    if (age >= 19 && age <= 22) return 630000;
-    if (age >= 16) return 380000;
+const getSpecifiedRelativeSpecialDeductionYen = (age: number, totalIncomeManYen: number): number => {
+    if (age < 19 || age > 22) return 0;
+    if (totalIncomeManYen <= 58 || totalIncomeManYen > 123) return 0;
+    if (totalIncomeManYen <= 85) return 630000;
+    if (totalIncomeManYen <= 90) return 610000;
+    if (totalIncomeManYen <= 95) return 510000;
+    if (totalIncomeManYen <= 100) return 410000;
+    if (totalIncomeManYen <= 105) return 310000;
+    if (totalIncomeManYen <= 110) return 210000;
+    if (totalIncomeManYen <= 115) return 110000;
+    if (totalIncomeManYen <= 120) return 60000;
+    if (totalIncomeManYen <= 123) return 30000;
     return 0;
+};
+
+const getDependentDeductionYen = (age: number, totalIncomeManYen: number): number => {
+    if (totalIncomeManYen <= 58) {
+        if (age >= 19 && age <= 22) return 630000;
+        if (age >= 16) return 380000;
+        return 0;
+    }
+    return getSpecifiedRelativeSpecialDeductionYen(age, totalIncomeManYen);
 };
 
 const resolveIncomeAmountForPersonAge = (inc: ProjectData['incomes'][number], personAge: number): number => {
@@ -245,6 +264,54 @@ const estimateEmployeePensionForPerson = (params: {
     });
 };
 
+const addIncomeToBuckets = (params: {
+    gross: number;
+    category: string;
+    person: Person | undefined;
+    personAge: number;
+    income: {
+        total: number;
+        self: { salary: number; publicPension: number; privatePension: number; individualPension: number };
+        spouse: { salary: number; publicPension: number; privatePension: number; individualPension: number };
+        assetWithdrawal: number;
+        childAllowance: number;
+    };
+    totalIncomeRef: { value: number };
+    personPolicyTaxInputs: Record<string, { age: number; salary: number; publicPension: number; retirement: number }>;
+    policyEnabled: boolean;
+}) => {
+    const { gross, category, person, personAge, income, totalIncomeRef, personPolicyTaxInputs, policyEnabled } = params;
+    const isSelf = person?.relation === 'self';
+    const isSpouse = person?.relation === 'spouse';
+
+    totalIncomeRef.value += gross;
+
+    if (category === 'salary' || category === 'other') {
+        if (isSelf) income.self.salary += gross;
+        else if (isSpouse) income.spouse.salary += gross;
+    } else if (category === 'public_pension') {
+        if (isSelf) income.self.publicPension += gross;
+        else if (isSpouse) income.spouse.publicPension += gross;
+    } else if (category === 'private_pension') {
+        if (isSelf) income.self.privatePension += gross;
+        else if (isSpouse) income.spouse.privatePension += gross;
+    } else if (category === 'individual_pension') {
+        if (isSelf) income.self.individualPension += gross;
+        else if (isSpouse) income.spouse.individualPension += gross;
+    } else if (category === 'child_allowance') {
+        income.childAllowance += gross;
+    }
+
+    if (policyEnabled && (category === 'salary' || category === 'public_pension' || category === 'retirement') && person) {
+        const entry = personPolicyTaxInputs[person.id] || { age: personAge, salary: 0, publicPension: 0, retirement: 0 };
+        entry.age = personAge;
+        if (category === 'salary') entry.salary += gross;
+        if (category === 'public_pension') entry.publicPension += gross;
+        if (category === 'retirement') entry.retirement += gross;
+        personPolicyTaxInputs[person.id] = entry;
+    }
+};
+
 export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
     const results: AnnualResult[] = [];
     const { people, incomes, assets, contributions, livingCostSteps, events, housing, personalFixedCosts, settings, educationPlans } = data;
@@ -296,12 +363,17 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
 
     // --- Pre-calculation for Housing Loan with Variable Rates ---
     const loanRepaymentsByAge: Record<number, number> = {};
+    const loanYearEndBalancesByAge: Record<number, number> = {};
+    const loanPrepaymentsByAge = (housing.prepayments || []).reduce<Record<number, number>>((acc, item) => {
+        acc[item.age] = (acc[item.age] || 0) + Math.max(0, item.amount || 0);
+        return acc;
+    }, {});
     let remainingPrincipal = housing.loanAmount;
     let loanCurrentAge = housing.purchaseAge;
 
     if (housing.loanAmount > 0 && housing.loanTerm > 0) {
         let elapsedYears = 0;
-        while (elapsedYears < housing.loanTerm) {
+        while (elapsedYears < housing.loanTerm && remainingPrincipal > 0.01) {
             // Find current interest rate based on interestPeriods
             let currentRate = housing.interestRate;
             let yearsAcc = 0;
@@ -318,9 +390,7 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
 
             const remainingTerm = housing.loanTerm - elapsedYears;
             const monthlyPayment = calculateMonthlyPayment(remainingPrincipal, currentRate, remainingTerm);
-            const yearlyPayment = monthlyPayment * 12;
-
-            loanRepaymentsByAge[loanCurrentAge] = yearlyPayment;
+            let yearlyPayment = monthlyPayment * 12;
 
             // Update principal for next year
             // Annuity repayment: Payment = Interest + Principal
@@ -329,6 +399,18 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
                 const principalRepayment = monthlyPayment - monthlyInterest;
                 remainingPrincipal -= principalRepayment;
             }
+
+            const extraPrepayment = Math.min(
+                Math.max(0, loanPrepaymentsByAge[loanCurrentAge] || 0),
+                Math.max(0, remainingPrincipal)
+            );
+            if (extraPrepayment > 0) {
+                remainingPrincipal -= extraPrepayment;
+                yearlyPayment += extraPrepayment;
+            }
+
+            loanRepaymentsByAge[loanCurrentAge] = yearlyPayment;
+            loanYearEndBalancesByAge[loanCurrentAge] = Math.max(0, remainingPrincipal);
 
             loanCurrentAge++;
             elapsedYears++;
@@ -367,8 +449,10 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
         // --- Income & Expenses Preparation ---
         const policyEnabled = true;
         const policyContext: PolicyContext = settings.policy || {};
+        const publicPensionAutoEnabled = policyContext.publicPensionAutoCalculationEnabled !== false;
 
         let totalIncome = 0;
+        const totalIncomeRef = { value: 0 };
         const income = {
             total: 0,
             self: { salary: 0, publicPension: 0, privatePension: 0, individualPension: 0 },
@@ -407,7 +491,7 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
         const children = people.filter(p => p.relation === 'child');
         // Treat automatically calculated child allowance as real yearly inflow.
         income.childAllowance += calculateChildAllowance(currentYear, children);
-        totalIncome += income.childAllowance;
+        totalIncomeRef.value += income.childAllowance;
 
         incomes.forEach(inc => {
             const person = people.find(p => p.id === inc.personId);
@@ -416,9 +500,13 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
             const personAge = age - (person ? (person.birthYear - self.birthYear) : 0);
 
             if (personAge >= inc.startAge && personAge <= inc.endAge) {
+                if (policyEnabled && publicPensionAutoEnabled && inc.category === 'public_pension' && person) {
+                    return;
+                }
+
                 let gross = resolveIncomeAmountForPersonAge(inc, personAge);
 
-                if (policyEnabled && policyContext.publicPensionAutoCalculationEnabled !== false && inc.category === 'public_pension' && person) {
+                if (policyEnabled && publicPensionAutoEnabled && inc.category === 'public_pension' && person) {
                     if (inc.name.includes('基礎年金')) {
                         gross = estimateBasicPensionForPerson({
                             person,
@@ -436,11 +524,6 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
                     gross = getAdjustedBasicPensionAnnualManYen(inc.startAge);
                 }
 
-                totalIncome += gross;
-
-                const isSelf = person?.relation === 'self';
-                const isSpouse = person?.relation === 'spouse';
-
                 // カテゴリの特定（未設定時のフォールバック）
                 let category = inc.category;
                 if (!category) {
@@ -454,32 +537,56 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
                     else category = 'other';
                 }
 
-                if (category === 'salary' || category === 'other') {
-                    if (isSelf) income.self.salary += gross;
-                    else if (isSpouse) income.spouse.salary += gross;
-                } else if (category === 'public_pension') {
-                    if (isSelf) income.self.publicPension += gross;
-                    else if (isSpouse) income.spouse.publicPension += gross;
-                } else if (category === 'private_pension') {
-                    if (isSelf) income.self.privatePension += gross;
-                    else if (isSpouse) income.spouse.privatePension += gross;
-                } else if (category === 'individual_pension') {
-                    if (isSelf) income.self.individualPension += gross;
-                    else if (isSpouse) income.spouse.individualPension += gross;
-                } else if (category === 'child_allowance') {
-                    income.childAllowance += gross;
-                }
-
-                if (policyEnabled && (category === 'salary' || category === 'public_pension' || category === 'retirement') && person) {
-                    const entry = personPolicyTaxInputs[person.id] || { age: personAge, salary: 0, publicPension: 0, retirement: 0 };
-                    entry.age = personAge;
-                    if (category === 'salary') entry.salary += gross;
-                    if (category === 'public_pension') entry.publicPension += gross;
-                    if (category === 'retirement') entry.retirement += gross;
-                    personPolicyTaxInputs[person.id] = entry;
-                }
+                addIncomeToBuckets({
+                    gross,
+                    category,
+                    person,
+                    personAge,
+                    income,
+                    totalIncomeRef,
+                    personPolicyTaxInputs,
+                    policyEnabled
+                });
             }
         });
+
+        if (policyEnabled && publicPensionAutoEnabled) {
+            people
+                .filter((person) => person.relation === 'self' || person.relation === 'spouse')
+                .forEach((person) => {
+                    if (isDead && person.relation === 'self') return;
+
+                    const personAge = age - (person.birthYear - self.birthYear);
+                    const claimAge = Math.max(60, Math.floor(policyContext.publicPensionClaimAge ?? 65));
+                    if (personAge < claimAge) return;
+
+                    const basicPension = estimateBasicPensionForPerson({
+                        person,
+                        incomes,
+                        policyContext
+                    });
+                    const employeePension = estimateEmployeePensionForPerson({
+                        person,
+                        incomes,
+                        policyContext
+                    });
+
+                    [basicPension, employeePension].forEach((gross) => {
+                        if (gross <= 0) return;
+                        addIncomeToBuckets({
+                            gross,
+                            category: 'public_pension',
+                            person,
+                            personAge,
+                            income,
+                            totalIncomeRef,
+                            personPolicyTaxInputs,
+                            policyEnabled
+                        });
+                    });
+                });
+        }
+        totalIncome = totalIncomeRef.value;
 
         // --- Expenses Calculation ---
 
@@ -623,10 +730,13 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
                 const dependentDeductionYen = people.reduce((sum, person) => {
                     if (person.relation !== 'child') return sum;
                     const childInput = personPolicyTaxInputs[person.id];
-                    const childIncomeManYen = (childInput?.salary || 0) + (childInput?.publicPension || 0);
-                    if (childIncomeManYen > 103) return sum;
                     const childAge = currentYear - person.birthYear;
-                    return sum + getDependentDeductionYen(childAge);
+                    const childIncomeManYen = estimateIncomeAmountManYen({
+                        annualSalaryIncomeManYen: childInput?.salary || 0,
+                        annualPublicPensionIncomeManYen: childInput?.publicPension || 0,
+                        age: childInput?.age ?? childAge
+                    });
+                    return sum + getDependentDeductionYen(childAge, childIncomeManYen);
                 }, 0);
                 if (dependentDeductionYen > 0 && primaryTaxpayerId) {
                     additionalDeductionsByPersonYen[primaryTaxpayerId] =
@@ -635,6 +745,22 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
             }
 
             Object.entries(personPolicyTaxInputs).forEach(([personId, input]) => {
+                const mortgageTaxCredit = (() => {
+                    if (personId !== primaryTaxpayerId) return undefined;
+                    if (housing.mortgageTaxCreditEnabled === false) return undefined;
+                    const creditYears = Math.max(0, Math.floor(housing.mortgageTaxCreditYears ?? 13));
+                    if (creditYears === 0) return undefined;
+                    if (age < housing.purchaseAge || age >= housing.purchaseAge + creditYears) return undefined;
+                    const yearEndLoanBalanceManYen = Math.max(0, loanYearEndBalancesByAge[age] ?? 0);
+                    if (yearEndLoanBalanceManYen <= 0) return undefined;
+                    return {
+                        yearEndLoanBalanceManYen,
+                        creditRatePercent: housing.mortgageTaxCreditRate ?? 0.7,
+                        maxLoanBalanceManYen: housing.mortgageTaxCreditMaxLoanBalance ?? 3000,
+                        residentTaxCapYen: housing.mortgageTaxCreditResidentTaxCapYen ?? 97500
+                    };
+                })();
+
                 const estimated = estimateAnnualTaxAndSocialInsurance({
                     annualSalaryIncomeManYen: input.salary,
                     annualPublicPensionIncomeManYen: input.publicPension,
@@ -642,6 +768,11 @@ export const calculateSimulation = (data: ProjectData): AnnualResult[] => {
                     age: input.age,
                     additionalDeductionYen: Math.max(0, additionalDeductionsByPersonYen[personId] || 0),
                     retirementYearsOfService: Math.max(1, Math.floor(policyContext.retirementYearsOfService ?? 30)),
+                    mortgageTaxCredit,
+                    additionalTaxCreditYen:
+                        personId === primaryTaxpayerId
+                            ? Math.max(0, (policyContext.hometownDonationYen ?? 0) - 2000)
+                            : 0,
                     context: policyContext
                 });
                 expense.tax += estimated.annualTaxManYen;

@@ -147,7 +147,61 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
     const [importStatus, setImportStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
     const [expandedEducationPlanChildId, setExpandedEducationPlanChildId] = useState<string | null>(null);
     const [isIncomeEditorExpanded, setIsIncomeEditorExpanded] = useState(false);
+    const [isFixedCostEditorExpanded, setIsFixedCostEditorExpanded] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const selfPerson = data.people.find((person) => person.relation === 'self');
+    const spousePerson = data.people.find((person) => person.relation === 'spouse');
+    const moveInYear = (data.settings.baseYear || (selfPerson ? selfPerson.birthYear + data.settings.startAge : 0))
+        + (data.housing.purchaseAge - data.settings.startAge);
+    const selfMoveInAge = selfPerson ? moveInYear - selfPerson.birthYear : data.housing.purchaseAge;
+    const spouseMoveInAge = spousePerson ? moveInYear - spousePerson.birthYear : null;
+    const isChildRaisingHousehold = data.people.some((person) => person.relation === 'child' && (moveInYear - person.birthYear) <= 18);
+    const isYoungCoupleHousehold = !!spousePerson && (selfMoveInAge < 40 || (spouseMoveInAge !== null && spouseMoveInAge < 40));
+    const qualifiesForHouseholdBonus = isChildRaisingHousehold || isYoungCoupleHousehold;
+
+    const applyMortgageTaxCreditPreset = useCallback(() => {
+        const category = data.housing.mortgageTaxCreditHousingCategory || 'energy_saving';
+        const is2024Or2025 = moveInYear === 2024 || moveInYear === 2025;
+        const is2026To2030 = moveInYear >= 2026 && moveInYear <= 2030;
+        const bonus = qualifiesForHouseholdBonus;
+
+        const preset = (() => {
+            if (category === 'certified') {
+                if (is2024Or2025 || is2026To2030) {
+                    return { rate: 0.7, years: 13, maxLoanBalance: bonus ? 5000 : 4500, residentTaxCapYen: 97500 };
+                }
+            }
+            if (category === 'zeh') {
+                if (is2024Or2025 || is2026To2030) {
+                    return { rate: 0.7, years: 13, maxLoanBalance: bonus ? 4500 : 3500, residentTaxCapYen: 97500 };
+                }
+            }
+            if (category === 'energy_saving') {
+                if (is2024Or2025) {
+                    return { rate: 0.7, years: 13, maxLoanBalance: bonus ? 4000 : 3000, residentTaxCapYen: 97500 };
+                }
+                if (is2026To2030) {
+                    return { rate: 0.7, years: 13, maxLoanBalance: bonus ? 3000 : 2000, residentTaxCapYen: 97500 };
+                }
+            }
+            if (category === 'other') {
+                return { rate: 0.7, years: 10, maxLoanBalance: 0, residentTaxCapYen: 97500 };
+            }
+            return { rate: 0.7, years: 13, maxLoanBalance: 3000, residentTaxCapYen: 97500 };
+        })();
+
+        updateData((d) => ({
+            ...d,
+            housing: {
+                ...d.housing,
+                mortgageTaxCreditRate: preset.rate,
+                mortgageTaxCreditYears: preset.years,
+                mortgageTaxCreditMaxLoanBalance: preset.maxLoanBalance,
+                mortgageTaxCreditResidentTaxCapYen: preset.residentTaxCapYen
+            }
+        }));
+        recalc();
+    }, [data.housing.mortgageTaxCreditHousingCategory, moveInYear, qualifiesForHouseholdBonus, updateData, recalc]);
     const isJsonFile = (file: File): boolean =>
         file.type === 'application/json' || file.name.toLowerCase().endsWith('.json');
 
@@ -493,6 +547,61 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
             </table>
         </div>
     ), [data.incomes, data.people, updateData]);
+
+    const renderFixedCostTable = useCallback((wide: boolean = false) => (
+        <div className={wide ? '' : 'overflow-x-auto'}>
+            <table className={`w-full ${wide ? '' : 'min-w-max'} text-sm whitespace-nowrap`}>
+                <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
+                    <tr>
+                        <th className="px-3 py-2 text-left">名称</th>
+                        <th className="px-3 py-2 text-left">対象</th>
+                        <th className="px-3 py-2 text-left">対象者</th>
+                        <th className="px-3 py-2 text-right">月額(万円)</th>
+                        <th className="px-3 py-2 text-right">開始年齢</th>
+                        <th className="px-3 py-2 text-right">終了年齢</th>
+                        <th className="px-3 py-2 w-8"></th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y">
+                    {data.personalFixedCosts.map((cost) => {
+                        const target = cost.target || 'person';
+                        return (
+                            <tr key={cost.id} className="hover:bg-gray-50">
+                                <td className="px-3 py-2">
+                                    <input className="w-full border-none bg-transparent p-0 font-medium text-gray-800" aria-label="個人固定費名" name={`personal-cost-name-${cost.id}`} autoComplete="off" value={cost.name} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, name: e.target.value } : c) }))} />
+                                </td>
+                                <td className="px-3 py-2">
+                                    <select id={`personal-cost-target-${cost.id}`} className="w-full border-none bg-transparent p-0 text-xs" value={target} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, target: e.target.value as 'person' | 'family', personId: e.target.value === 'family' ? c.personId : (c.personId || d.people[0]?.id || 'p1') } : c) }))}>
+                                        <option value="person">個人</option>
+                                        <option value="family">家族共通</option>
+                                    </select>
+                                </td>
+                                <td className="px-3 py-2">
+                                    <select id={`personal-cost-person-${cost.id}`} className="w-full border-none bg-transparent p-0 text-xs" value={cost.personId || ''} disabled={target === 'family'} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, personId: e.target.value } : c) }))}>
+                                        {data.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                                    </select>
+                                </td>
+                                <td className="px-3 py-2">
+                                    <input id={`personal-cost-amount-${cost.id}`} type="number" step="0.1" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-amount-${cost.id}`} autoComplete="off" value={cost.amount} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, amount: Number(e.target.value) } : c) }))} />
+                                </td>
+                                <td className="px-3 py-2">
+                                    <input id={`personal-cost-start-age-${cost.id}`} type="number" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-start-age-${cost.id}`} autoComplete="off" value={cost.startAge || 0} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, startAge: Number(e.target.value) } : c) }))} />
+                                </td>
+                                <td className="px-3 py-2">
+                                    <input id={`personal-cost-end-age-${cost.id}`} type="number" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-end-age-${cost.id}`} autoComplete="off" value={cost.endAge || 99} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, endAge: Number(e.target.value) } : c) }))} />
+                                </td>
+                                <td className="px-3 py-2">
+                                    <button onClick={() => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.filter((c) => c.id !== cost.id) }))} aria-label="個人固定費を削除" className="text-gray-300 hover:text-red-500">
+                                        <Trash2 size={16} />
+                                    </button>
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    ), [data.people, data.personalFixedCosts, updateData]);
 
     const exportAiMarkdown = async () => {
         const lines: string[] = [];
@@ -1233,6 +1342,102 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                                     />
                                 </div>
                             </div>
+
+                            <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3 overflow-x-auto">
+                                <div className="flex justify-between items-center mb-2 min-w-max gap-4">
+                                    <div>
+                                        <label className="text-xs font-bold text-gray-500 uppercase">繰上返済予定</label>
+                                        <p className="text-[11px] text-gray-400 mt-1">指定年齢で元本をまとめて返済します。例: 購入13年後、定年時。</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => updateData(d => ({
+                                            ...d,
+                                            housing: {
+                                                ...d.housing,
+                                                prepayments: [
+                                                    ...(d.housing.prepayments || []),
+                                                    {
+                                                        id: `hp${Date.now()}`,
+                                                        age: Math.max(d.housing.purchaseAge, d.housing.purchaseAge + 13),
+                                                        amount: 100
+                                                    }
+                                                ]
+                                            }
+                                        }))}
+                                        className="text-[10px] bg-white border px-2 py-0.5 rounded shadow-sm hover:bg-gray-50"
+                                    >
+                                        + 繰上返済を追加
+                                    </button>
+                                </div>
+                                <table className="w-full min-w-max text-xs whitespace-nowrap">
+                                    <thead>
+                                        <tr>
+                                            <th className="text-left pb-1 font-normal text-gray-400">年齢</th>
+                                            <th className="text-left pb-1 font-normal text-gray-400">金額(万円)</th>
+                                            <th className="w-6"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(data.housing.prepayments || []).map((prepayment, idx) => (
+                                            <tr key={prepayment.id}>
+                                                <td className="pr-2 pb-1">
+                                                    <input
+                                                        type="number"
+                                                        className="w-full border-gray-200 rounded p-1"
+                                                        name={`housing-prepayment-age-${prepayment.id}`}
+                                                        autoComplete="off"
+                                                        value={prepayment.age}
+                                                        onChange={(e) => updateData(d => ({
+                                                            ...d,
+                                                            housing: {
+                                                                ...d.housing,
+                                                                prepayments: (d.housing.prepayments || []).map((item, itemIdx) =>
+                                                                    itemIdx === idx ? { ...item, age: Number(e.target.value) } : item
+                                                                )
+                                                            }
+                                                        }))}
+                                                    />
+                                                </td>
+                                                <td className="pr-2 pb-1">
+                                                    <input
+                                                        type="number"
+                                                        className="w-full border-gray-200 rounded p-1"
+                                                        name={`housing-prepayment-amount-${prepayment.id}`}
+                                                        autoComplete="off"
+                                                        value={prepayment.amount}
+                                                        onChange={(e) => updateData(d => ({
+                                                            ...d,
+                                                            housing: {
+                                                                ...d.housing,
+                                                                prepayments: (d.housing.prepayments || []).map((item, itemIdx) =>
+                                                                    itemIdx === idx ? { ...item, amount: Number(e.target.value) } : item
+                                                                )
+                                                            }
+                                                        }))}
+                                                    />
+                                                </td>
+                                                <td className="pb-1 text-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updateData(d => ({
+                                                            ...d,
+                                                            housing: {
+                                                                ...d.housing,
+                                                                prepayments: (d.housing.prepayments || []).filter((_, itemIdx) => itemIdx !== idx)
+                                                            }
+                                                        }))}
+                                                        aria-label="繰上返済予定を削除"
+                                                        className="text-gray-300 hover:text-red-500"
+                                                    >
+                                                        <Trash2 size={12} />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-3 gap-4 pt-4 border-t">
@@ -1281,6 +1486,127 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                                         housing: { ...d.housing, maintenanceCost: Number(e.target.value) }
                                     }))}
                                 />
+                            </div>
+                        </div>
+
+                        <div className="pt-4 border-t">
+                            <div className="flex items-center justify-between gap-3 mb-3">
+                                <div>
+                                    <h4 className="text-sm font-bold text-gray-700">住宅ローン減税</h4>
+                                    <p className="text-[11px] text-gray-400">簡易反映: 年末残高 × 控除率。所得税、残額は住民税上限内で控除。</p>
+                                </div>
+                                <label htmlFor="housing-mortgage-tax-credit-enabled" className="flex items-center gap-2 text-xs text-gray-600">
+                                    <input
+                                        id="housing-mortgage-tax-credit-enabled"
+                                        type="checkbox"
+                                        name="housing-mortgage-tax-credit-enabled"
+                                        checked={data.housing.mortgageTaxCreditEnabled !== false}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: { ...d.housing, mortgageTaxCreditEnabled: e.target.checked }
+                                        }))}
+                                    />
+                                    適用する
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 gap-4 mb-4 md:grid-cols-[1fr_auto] md:items-end">
+                                <div>
+                                    <label htmlFor="housing-mortgage-tax-credit-category" className="text-xs text-gray-400 block mb-1">住宅性能区分</label>
+                                    <select
+                                        id="housing-mortgage-tax-credit-category"
+                                        className="w-full text-sm border-gray-200 rounded"
+                                        name="housing-mortgage-tax-credit-category"
+                                        value={data.housing.mortgageTaxCreditHousingCategory || 'energy_saving'}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: {
+                                                ...d.housing,
+                                                mortgageTaxCreditHousingCategory: e.target.value as 'certified' | 'zeh' | 'energy_saving' | 'other'
+                                            }
+                                        }))}
+                                    >
+                                        <option value="certified">認定長期優良住宅・認定低炭素住宅</option>
+                                        <option value="zeh">ZEH水準省エネ住宅</option>
+                                        <option value="energy_saving">省エネ基準適合住宅</option>
+                                        <option value="other">その他の住宅（原則対象外）</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={applyMortgageTaxCreditPreset}
+                                    className="px-3 py-2 text-xs font-bold rounded border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                                >
+                                    制度値を自動設定
+                                </button>
+                            </div>
+                            <div className="mb-4 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-500 space-y-1">
+                                <p>入居年: {moveInYear}年</p>
+                                <p>子育て世帯等判定: {qualifiesForHouseholdBonus ? '該当' : '非該当'}</p>
+                                <p>判定根拠: {isChildRaisingHousehold ? '18歳以下の子あり' : isYoungCoupleHousehold ? '若者夫婦世帯' : '一般世帯'}</p>
+                                <p>注記: 「その他の住宅」の経過措置や詳細な入居要件は自動判定していません。必要なら手動で上書きしてください。</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label htmlFor="housing-mortgage-tax-credit-rate" className="text-xs text-gray-400 block mb-1">控除率(%)</label>
+                                    <input
+                                        id="housing-mortgage-tax-credit-rate"
+                                        type="number"
+                                        step="0.1"
+                                        className="w-full text-sm border-gray-200 rounded"
+                                        name="housing-mortgage-tax-credit-rate"
+                                        autoComplete="off"
+                                        value={data.housing.mortgageTaxCreditRate ?? 0.7}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: { ...d.housing, mortgageTaxCreditRate: Number(e.target.value) }
+                                        }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="housing-mortgage-tax-credit-years" className="text-xs text-gray-400 block mb-1">控除期間(年)</label>
+                                    <input
+                                        id="housing-mortgage-tax-credit-years"
+                                        type="number"
+                                        className="w-full text-sm border-gray-200 rounded"
+                                        name="housing-mortgage-tax-credit-years"
+                                        autoComplete="off"
+                                        value={data.housing.mortgageTaxCreditYears ?? 13}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: { ...d.housing, mortgageTaxCreditYears: Number(e.target.value) }
+                                        }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="housing-mortgage-tax-credit-max-balance" className="text-xs text-gray-400 block mb-1">年末残高上限(万円)</label>
+                                    <input
+                                        id="housing-mortgage-tax-credit-max-balance"
+                                        type="number"
+                                        className="w-full text-sm border-gray-200 rounded"
+                                        name="housing-mortgage-tax-credit-max-balance"
+                                        autoComplete="off"
+                                        value={data.housing.mortgageTaxCreditMaxLoanBalance ?? 3000}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: { ...d.housing, mortgageTaxCreditMaxLoanBalance: Number(e.target.value) }
+                                        }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="housing-mortgage-tax-credit-resident-cap" className="text-xs text-gray-400 block mb-1">住民税控除上限(円)</label>
+                                    <input
+                                        id="housing-mortgage-tax-credit-resident-cap"
+                                        type="number"
+                                        className="w-full text-sm border-gray-200 rounded"
+                                        name="housing-mortgage-tax-credit-resident-cap"
+                                        autoComplete="off"
+                                        value={data.housing.mortgageTaxCreditResidentTaxCapYen ?? 97500}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            housing: { ...d.housing, mortgageTaxCreditResidentTaxCapYen: Number(e.target.value) }
+                                        }))}
+                                    />
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1765,6 +2091,38 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                     </div>
                 )}
 
+                {isFixedCostEditorExpanded && (
+                    <div
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="fixed-cost-expanded-editor-title"
+                        onClick={() => setIsFixedCostEditorExpanded(false)}
+                    >
+                        <div
+                            className="flex h-[min(88vh,900px)] w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+                                <div>
+                                    <h3 id="fixed-cost-expanded-editor-title" className="text-lg font-display font-bold text-slate-800">固定費（個人・家族共通）を広く編集</h3>
+                                    <p className="text-xs text-slate-500">横長テーブルを広い画面でまとめて編集できます。</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsFixedCostEditorExpanded(false)}
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm hover:bg-slate-50"
+                                >
+                                    閉じる
+                                </button>
+                            </div>
+                            <div className="overflow-y-auto px-6 py-5">
+                                {renderFixedCostTable(true)}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {/* Personal Fixed Costs Section */}
                 <section className="bg-white p-6 rounded-2xl premium-shadow border border-slate-200/60">
                     <div className="flex justify-between items-center mb-6">
@@ -1790,57 +2148,18 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                             + 追加
                         </button>
                     </div>
+                    <div className="mb-4 flex justify-end">
+                        <button
+                            type="button"
+                            onClick={() => setIsFixedCostEditorExpanded(true)}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+                        >
+                            <Maximize2 size={14} />
+                            広く編集
+                        </button>
+                    </div>
                     <div className="bg-white rounded-lg border shadow-sm overflow-x-auto">
-                        <table className="w-full min-w-max text-sm whitespace-nowrap">
-                            <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
-                                <tr>
-                                    <th className="px-3 py-2 text-left">名称</th>
-                                    <th className="px-3 py-2 text-left">対象</th>
-                                    <th className="px-3 py-2 text-left">対象者</th>
-                                    <th className="px-3 py-2 text-right">月額(万円)</th>
-                                    <th className="px-3 py-2 text-right">開始年齢</th>
-                                    <th className="px-3 py-2 text-right">終了年齢</th>
-                                    <th className="px-3 py-2 w-8"></th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                                {data.personalFixedCosts.map((cost) => {
-                                    const target = cost.target || 'person';
-                                    return (
-                                        <tr key={cost.id} className="hover:bg-gray-50">
-                                            <td className="px-3 py-2">
-                                                <input className="w-full border-none bg-transparent p-0 font-medium text-gray-800" aria-label="個人固定費名" name={`personal-cost-name-${cost.id}`} autoComplete="off" value={cost.name} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, name: e.target.value } : c) }))} />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <select id={`personal-cost-target-${cost.id}`} className="w-full border-none bg-transparent p-0 text-xs" value={target} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, target: e.target.value as 'person' | 'family', personId: e.target.value === 'family' ? c.personId : (c.personId || d.people[0]?.id || 'p1') } : c) }))}>
-                                                    <option value="person">個人</option>
-                                                    <option value="family">家族共通</option>
-                                                </select>
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <select id={`personal-cost-person-${cost.id}`} className="w-full border-none bg-transparent p-0 text-xs" value={cost.personId || ''} disabled={target === 'family'} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, personId: e.target.value } : c) }))}>
-                                                    {data.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                                                </select>
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <input id={`personal-cost-amount-${cost.id}`} type="number" step="0.1" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-amount-${cost.id}`} autoComplete="off" value={cost.amount} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, amount: Number(e.target.value) } : c) }))} />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <input id={`personal-cost-start-age-${cost.id}`} type="number" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-start-age-${cost.id}`} autoComplete="off" value={cost.startAge || 0} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, startAge: Number(e.target.value) } : c) }))} />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <input id={`personal-cost-end-age-${cost.id}`} type="number" className="w-full border-none bg-transparent p-0 text-right" name={`personal-cost-end-age-${cost.id}`} autoComplete="off" value={cost.endAge || 99} onChange={(e) => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.map((c) => c.id === cost.id ? { ...c, endAge: Number(e.target.value) } : c) }))} />
-                                            </td>
-                                            <td className="px-3 py-2">
-                                                <button onClick={() => updateData((d) => ({ ...d, personalFixedCosts: d.personalFixedCosts.filter((c) => c.id !== cost.id) }))} aria-label="個人固定費を削除" className="text-gray-300 hover:text-red-500">
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                        {renderFixedCostTable()}
                     </div>
                 </section>
 
@@ -1942,7 +2261,7 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                         </div>
                         <div>
                             <label className="text-xs text-gray-400 block mb-2">インフレ率設定</label>
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                                 <div>
                                     <label htmlFor="settings-rate-living" className="text-xs text-gray-500">生活費(%)</label>
                                     <input
@@ -1972,6 +2291,22 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                                         onChange={(e) => updateData(d => ({
                                             ...d,
                                             settings: { ...d.settings, rates: { ...d.settings.rates, education: Number(e.target.value) } }
+                                        }))}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="settings-rate-fixed" className="text-xs text-gray-500">固定費(%)</label>
+                                    <input
+                                        id="settings-rate-fixed"
+                                        type="number"
+                                        step="0.1"
+                                        className="w-full text-sm border-gray-200 rounded mt-1"
+                                        name="settings-rate-fixed"
+                                        autoComplete="off"
+                                        value={data.settings.rates.fixed}
+                                        onChange={(e) => updateData(d => ({
+                                            ...d,
+                                            settings: { ...d.settings, rates: { ...d.settings.rates, fixed: Number(e.target.value) } }
                                         }))}
                                     />
                                 </div>
@@ -2488,7 +2823,7 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                                                 }
                                             }))}
                                         />
-                                        扶養控除を自動判定
+                                        扶養控除・特定親族特別控除を自動判定
                                     </label>
                                     <div>
                                         <label htmlFor="settings-policy-retirement-years" className="text-xs text-gray-500">退職所得控除 勤続年数</label>
@@ -2510,6 +2845,107 @@ export const DataEditor: React.FC<DataEditorProps> = ({ isSidebar = false }) => 
                                                 }
                                             }))}
                                         />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="settings-policy-life-insurance-general" className="text-xs text-gray-500">生命保険料(一般, 年額, 円)</label>
+                                        <input
+                                            id="settings-policy-life-insurance-general"
+                                            type="number"
+                                            className="w-full text-sm border-gray-200 rounded mt-1"
+                                            name="settings-policy-life-insurance-general"
+                                            value={data.settings.policy?.lifeInsuranceGeneralPremiumYen ?? 0}
+                                            onChange={(e) => updateData(d => ({
+                                                ...d,
+                                                settings: {
+                                                    ...d.settings,
+                                                    policy: {
+                                                        ...d.settings.policy,
+                                                        lifeInsuranceGeneralPremiumYen: Number(e.target.value)
+                                                    }
+                                                }
+                                            }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="settings-policy-life-insurance-medical" className="text-xs text-gray-500">生命保険料(介護医療, 年額, 円)</label>
+                                        <input
+                                            id="settings-policy-life-insurance-medical"
+                                            type="number"
+                                            className="w-full text-sm border-gray-200 rounded mt-1"
+                                            name="settings-policy-life-insurance-medical"
+                                            value={data.settings.policy?.lifeInsuranceMedicalPremiumYen ?? 0}
+                                            onChange={(e) => updateData(d => ({
+                                                ...d,
+                                                settings: {
+                                                    ...d.settings,
+                                                    policy: {
+                                                        ...d.settings.policy,
+                                                        lifeInsuranceMedicalPremiumYen: Number(e.target.value)
+                                                    }
+                                                }
+                                            }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="settings-policy-life-insurance-pension" className="text-xs text-gray-500">生命保険料(個人年金, 年額, 円)</label>
+                                        <input
+                                            id="settings-policy-life-insurance-pension"
+                                            type="number"
+                                            className="w-full text-sm border-gray-200 rounded mt-1"
+                                            name="settings-policy-life-insurance-pension"
+                                            value={data.settings.policy?.lifeInsurancePensionPremiumYen ?? 0}
+                                            onChange={(e) => updateData(d => ({
+                                                ...d,
+                                                settings: {
+                                                    ...d.settings,
+                                                    policy: {
+                                                        ...d.settings.policy,
+                                                        lifeInsurancePensionPremiumYen: Number(e.target.value)
+                                                    }
+                                                }
+                                            }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="settings-policy-earthquake-insurance" className="text-xs text-gray-500">地震保険料(年額, 円)</label>
+                                        <input
+                                            id="settings-policy-earthquake-insurance"
+                                            type="number"
+                                            className="w-full text-sm border-gray-200 rounded mt-1"
+                                            name="settings-policy-earthquake-insurance"
+                                            value={data.settings.policy?.earthquakeInsurancePremiumYen ?? 0}
+                                            onChange={(e) => updateData(d => ({
+                                                ...d,
+                                                settings: {
+                                                    ...d.settings,
+                                                    policy: {
+                                                        ...d.settings.policy,
+                                                        earthquakeInsurancePremiumYen: Number(e.target.value)
+                                                    }
+                                                }
+                                            }))}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="settings-policy-hometown-donation" className="text-xs text-gray-500">ふるさと納税(年額, 円)</label>
+                                        <input
+                                            id="settings-policy-hometown-donation"
+                                            type="number"
+                                            className="w-full text-sm border-gray-200 rounded mt-1"
+                                            name="settings-policy-hometown-donation"
+                                            value={data.settings.policy?.hometownDonationYen ?? 0}
+                                            onChange={(e) => updateData(d => ({
+                                                ...d,
+                                                settings: {
+                                                    ...d.settings,
+                                                    policy: {
+                                                        ...d.settings.policy,
+                                                        hometownDonationYen: Number(e.target.value)
+                                                    }
+                                                }
+                                            }))}
+                                        />
+                                        <p className="mt-1 text-[11px] text-gray-400">簡易反映: 年額 - 2,000円 を税額控除扱い</p>
                                     </div>
                                     <div>
                                         <label htmlFor="settings-policy-deduction-spouse" className="text-xs text-gray-500">配偶者控除(年額, 円)</label>

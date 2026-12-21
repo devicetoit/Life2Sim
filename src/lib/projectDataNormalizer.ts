@@ -18,6 +18,7 @@ const eventCategories = new Set(['future_plan', 'irregular', 'education_fund', '
 const eventTypes = new Set(['one_time', 'periodic']);
 const rateCategories = new Set(['inflation', 'living', 'living_second', 'fixed', 'education', 'other', 'none']);
 const personalFixedCostTargets = new Set(['person', 'family']);
+const mortgageTaxCreditHousingCategories = new Set(['certified', 'zeh', 'energy_saving', 'other']);
 
 const toFiniteNumber = (value: unknown, fallback: number): number => {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -43,6 +44,19 @@ export const normalizeProjectData = (data: ProjectData): ProjectData => {
                 enabled: withPolicy.settings.retirementWithdrawalStrategy?.enabled === true,
                 startAge: Math.floor(toFiniteNumber(withPolicy.settings.retirementWithdrawalStrategy?.startAge, 65))
             }
+        },
+        housing: {
+            ...withPolicy.housing,
+            mortgageTaxCreditHousingCategory: mortgageTaxCreditHousingCategories.has(withPolicy.housing.mortgageTaxCreditHousingCategory || '')
+                ? withPolicy.housing.mortgageTaxCreditHousingCategory
+                : 'energy_saving',
+            prepayments: Array.isArray(withPolicy.housing.prepayments)
+                ? withPolicy.housing.prepayments.map((prepayment, index) => ({
+                    id: prepayment.id || `hp${index + 1}`,
+                    age: Math.floor(toFiniteNumber(prepayment.age, withPolicy.housing.purchaseAge + 13)),
+                    amount: Math.max(0, toFiniteNumber(prepayment.amount, 0))
+                }))
+                : []
         },
         incomes: withPolicy.incomes.map((inc) => {
             const category = incomeCategories.has(inc.category) ? inc.category : 'other';

@@ -24,6 +24,11 @@ const defaultPolicy: NonNullable<SimulationSettings['policy']> = {
     deductionSpouseYen: 0,
     deductionMedicalYen: 0,
     deductionOtherYen: 0,
+    lifeInsuranceGeneralPremiumYen: 0,
+    lifeInsuranceMedicalPremiumYen: 0,
+    lifeInsurancePensionPremiumYen: 0,
+    earthquakeInsurancePremiumYen: 0,
+    hometownDonationYen: 0,
     publicPensionAutoCalculationEnabled: true,
     publicPensionClaimAge: 65,
     idecoCategory: 'company_employee_no_corporate_pension'

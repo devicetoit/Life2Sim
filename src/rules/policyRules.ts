@@ -33,6 +33,11 @@ export interface PolicyContext {
     deductionSpouseYen?: number;
     deductionMedicalYen?: number;
     deductionOtherYen?: number;
+    lifeInsuranceGeneralPremiumYen?: number;
+    lifeInsuranceMedicalPremiumYen?: number;
+    lifeInsurancePensionPremiumYen?: number;
+    earthquakeInsurancePremiumYen?: number;
+    hometownDonationYen?: number;
     publicPensionAutoCalculationEnabled?: boolean;
     publicPensionClaimAge?: number;
     idecoCategory?: IdecoCategory;
@@ -98,6 +103,39 @@ const getRetirementIncomeDeductionYen = (yearsOfService: number): number => {
         return Math.max(800000, years * 400000);
     }
     return 8000000 + ((years - 20) * 700000);
+};
+
+const getNewLifeInsuranceDeductionPartYen = (annualPremiumYen: number): number => {
+    const premium = Math.max(0, annualPremiumYen);
+    if (premium <= 20000) return premium;
+    if (premium <= 40000) return (premium / 2) + 10000;
+    if (premium <= 80000) return (premium / 4) + 20000;
+    return 40000;
+};
+
+const getLifeInsuranceDeductionYen = (context?: PolicyContext): number => {
+    const general = getNewLifeInsuranceDeductionPartYen(context?.lifeInsuranceGeneralPremiumYen ?? 0);
+    const medical = getNewLifeInsuranceDeductionPartYen(context?.lifeInsuranceMedicalPremiumYen ?? 0);
+    const pension = getNewLifeInsuranceDeductionPartYen(context?.lifeInsurancePensionPremiumYen ?? 0);
+    return Math.min(120000, general + medical + pension);
+};
+
+const getEarthquakeInsuranceDeductionYen = (context?: PolicyContext): number => {
+    const premium = Math.max(0, context?.earthquakeInsurancePremiumYen ?? 0);
+    if (premium <= 50000) return premium;
+    return 50000;
+};
+
+export const estimateIncomeAmountManYen = (params: {
+    annualSalaryIncomeManYen: number;
+    annualPublicPensionIncomeManYen: number;
+    age: number;
+}): number => {
+    const annualSalaryIncomeYen = Math.max(0, params.annualSalaryIncomeManYen * MAN_YEN_TO_YEN);
+    const annualPublicPensionIncomeYen = Math.max(0, params.annualPublicPensionIncomeManYen * MAN_YEN_TO_YEN);
+    const salaryIncomeAmountYen = Math.max(0, annualSalaryIncomeYen - getSalaryIncomeDeductionYen(annualSalaryIncomeYen));
+    const pensionIncomeAmountYen = Math.max(0, annualPublicPensionIncomeYen - getPublicPensionDeductionYen(annualPublicPensionIncomeYen, params.age));
+    return (salaryIncomeAmountYen + pensionIncomeAmountYen) / MAN_YEN_TO_YEN;
 };
 
 const estimateRetirementTaxYen = (params: {
@@ -199,6 +237,13 @@ export const estimateAnnualTaxAndSocialInsurance = (params: {
     age: number;
     additionalDeductionYen?: number;
     retirementYearsOfService?: number;
+    mortgageTaxCredit?: {
+        yearEndLoanBalanceManYen: number;
+        creditRatePercent?: number;
+        maxLoanBalanceManYen?: number;
+        residentTaxCapYen?: number;
+    };
+    additionalTaxCreditYen?: number;
     context?: PolicyContext;
 }): { annualTaxManYen: number; annualSocialInsuranceManYen: number } => {
     const annualSalaryIncomeYen = params.annualSalaryIncomeManYen * MAN_YEN_TO_YEN;
@@ -215,7 +260,9 @@ export const estimateAnnualTaxAndSocialInsurance = (params: {
         context: params.context
     });
     const additionalDeductionsYen =
-        Math.max(0, params.additionalDeductionYen ?? 0);
+        Math.max(0, params.additionalDeductionYen ?? 0) +
+        getLifeInsuranceDeductionYen(params.context) +
+        getEarthquakeInsuranceDeductionYen(params.context);
     const basicDeductionYen = getBasicDeductionYen(totalIncomeAmountYen);
     const taxableIncomeYen = Math.max(0, totalIncomeAmountYen - basicDeductionYen - additionalDeductionsYen - annualSocialInsuranceYen);
 
@@ -226,15 +273,42 @@ export const estimateAnnualTaxAndSocialInsurance = (params: {
             ?? (taxRules.resident_tax.per_capita_yen_default + taxRules.resident_tax.forest_environment_tax_yen_default))
         + Math.max(0, params.context?.residentTaxPerCapitaExtraYen ?? 0);
     const residentTaxYen = taxableIncomeYen * taxRules.resident_tax.standard_income_levy_rate + residentTaxPerCapitaYen;
+
+    const mortgageTaxCreditYen = (() => {
+        if (!params.mortgageTaxCredit) return 0;
+        const cappedLoanBalanceManYen = Math.max(
+            0,
+            Math.min(
+                params.mortgageTaxCredit.yearEndLoanBalanceManYen,
+                params.mortgageTaxCredit.maxLoanBalanceManYen ?? 0
+            )
+        );
+        const creditRate = Math.max(0, params.mortgageTaxCredit.creditRatePercent ?? 0) / 100;
+        return cappedLoanBalanceManYen * MAN_YEN_TO_YEN * creditRate;
+    })();
+
+    const incomeTaxWithReconstructionYen = incomeTaxBaseYen + reconstructionTaxYen;
+    const appliedToIncomeTaxYen = Math.min(incomeTaxWithReconstructionYen, mortgageTaxCreditYen);
+    const remainingMortgageCreditYen = Math.max(0, mortgageTaxCreditYen - appliedToIncomeTaxYen);
+    const appliedToResidentTaxYen = Math.min(
+        residentTaxYen,
+        remainingMortgageCreditYen,
+        Math.max(0, params.mortgageTaxCredit?.residentTaxCapYen ?? 0)
+    );
+
     const retirementTaxYen = estimateRetirementTaxYen({
         retirementIncomeYen: annualRetirementIncomeYen,
         yearsOfService: Math.max(1, Math.floor(params.retirementYearsOfService ?? params.context?.retirementYearsOfService ?? 30)),
         residentTaxRate: taxRules.resident_tax.standard_income_levy_rate
     });
-    const annualTaxYen = incomeTaxBaseYen + reconstructionTaxYen + residentTaxYen + retirementTaxYen;
+    const annualTaxYen =
+        (incomeTaxWithReconstructionYen - appliedToIncomeTaxYen) +
+        (residentTaxYen - appliedToResidentTaxYen) +
+        retirementTaxYen;
+    const annualTaxAfterCreditsYen = Math.max(0, annualTaxYen - Math.max(0, params.additionalTaxCreditYen ?? 0));
 
     return {
-        annualTaxManYen: annualTaxYen / MAN_YEN_TO_YEN,
+        annualTaxManYen: annualTaxAfterCreditsYen / MAN_YEN_TO_YEN,
         annualSocialInsuranceManYen: annualSocialInsuranceYen / MAN_YEN_TO_YEN
     };
 };

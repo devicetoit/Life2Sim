@@ -103,6 +103,12 @@ export interface InterestPeriod {
     rate: number;
 }
 
+export interface LoanPrepayment {
+    id: string;
+    age: number; // 世帯主年齢
+    amount: number; // 万円
+}
+
 export interface Housing {
     purchaseAge: number;
     price: number; // 万円
@@ -111,12 +117,19 @@ export interface Housing {
     loanTerm: number; // 年
     interestRate: number; // % (初期利率または固定利率)
     interestPeriods: InterestPeriod[]; // 期間別の金利設定
+    prepayments?: LoanPrepayment[];
     danshinRate: number; // 団信上乗せ利率 (%)
     danshinType: string; // 団信種類
     allDiseaseRate: number; // 全疾病保障上乗せ利率 (%)
     allDiseaseType: string; // 全疾病保障種類
     maintenanceCost: number; // 年額(万円)
     rentalCost: number; // 月額(万円)
+    mortgageTaxCreditEnabled?: boolean;
+    mortgageTaxCreditHousingCategory?: 'certified' | 'zeh' | 'energy_saving' | 'other';
+    mortgageTaxCreditRate?: number; // % (例: 0.7)
+    mortgageTaxCreditYears?: number; // 控除期間(年)
+    mortgageTaxCreditMaxLoanBalance?: number; // 年末残高上限(万円)
+    mortgageTaxCreditResidentTaxCapYen?: number; // 住民税からの控除上限(円)
 }
 
 export interface PersonalFixedCost {
@@ -171,6 +184,11 @@ export interface SimulationSettings {
         deductionSpouseYen?: number;
         deductionMedicalYen?: number;
         deductionOtherYen?: number;
+        lifeInsuranceGeneralPremiumYen?: number;
+        lifeInsuranceMedicalPremiumYen?: number;
+        lifeInsurancePensionPremiumYen?: number;
+        earthquakeInsurancePremiumYen?: number;
+        hometownDonationYen?: number;
         publicPensionAutoCalculationEnabled?: boolean;
         publicPensionClaimAge?: number;
         idecoCategory?: 'self_employed' | 'company_employee_no_corporate_pension' | 'company_employee_with_corporate_pension' | 'public_servant' | 'dependent_spouse';

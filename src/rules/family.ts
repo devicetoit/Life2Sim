@@ -1,6 +1,6 @@
 import type { Person } from '../types';
 import pension from './pension.json';
-import { dependentLimit, pensionAmounts } from './policyRules';
+import { dependentLimit } from './policyRules';
 
 export const supported = (person: Person, year: number) => {
     const age = year - person.birthYear;
@@ -17,18 +17,6 @@ export function childAllowance(year: number, people: Person[]) {
             const amount = index >= 2 ? rules.third_or_later : age < 3 ? rules.under_three : rules.standard;
             return sum + amount * 12 / 10000;
         }, 0);
-}
-
-export function survivorEstimate(year: number, people: Person[], salary: number) {
-    const children = people.filter(p => supported(p, year) && year - p.birthYear <= 18);
-    const hasSpouse = people.some(p => p.relation === 'spouse');
-    if (!children.length && !hasSpouse) return 0;
-    const { basic, first_two_children, additional_child } = pensionAmounts(year);
-    const count = children.length - (hasSpouse ? 0 : 1);
-    const familyPart = children.length ? (basic + Math.min(count, hasSpouse ? 2 : 1) * first_two_children
-        + Math.max(0, children.length - 2) * additional_child) / 10000 : 0;
-    // Rough replacement of employment income. Eligibility and coordination require individual review.
-    return familyPart + salary * 0.12;
 }
 
 const spouseBands = [

@@ -31,6 +31,7 @@ const defaultPolicy: NonNullable<SimulationSettings['policy']> = {
     hometownDonationYen: 0,
     publicPensionAutoCalculationEnabled: true,
     publicPensionClaimAge: 65,
+    autoNonEmployeeInsuranceEnabled: false,
     idecoCategory: 'company_employee_no_corporate_pension'
 };
 

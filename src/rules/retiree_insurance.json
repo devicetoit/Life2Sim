@@ -1,0 +1,58 @@
+{
+  "version": "2026-12-22",
+  "currency": "JPY",
+  "unit": "yen",
+  "effective_from": "2026-04-01",
+  "note": "Tokyo 23-ward rates stand in for national health insurance; the other rates are national averages or standard tiers. Later years keep these values.",
+  "basic_deduction": 430000,
+  "dependent_income_limit": { "standard": 1300000, "age_60_and_over": 1800000 },
+  "national_pension_monthly": { "2025": 17510, "2026": 17920 },
+  "health": {
+    "medical": { "rate": 0.0751, "per_person": 47600, "cap": 670000 },
+    "support": { "rate": 0.028, "per_person": 17600, "cap": 260000 },
+    "care": { "rate": 0.0243, "per_person": 17800, "cap": 170000 },
+    "child_support": { "rate": 0.0027, "per_person": 1873, "cap": 30000 }
+  },
+  "elderly_medical": {
+    "medical": { "rate": 0.1017, "per_person": 56083, "cap": 850000, "lowest_income_reduction": 0.72 },
+    "child_support": { "rate": 0.0025, "per_person": 1351, "cap": 21000, "lowest_income_reduction": 0.7 }
+  },
+  "relief": {
+    "extra_earner": 100000,
+    "pension_deduction_65": 150000,
+    "tiers": [
+      { "per_person": 0, "reduction": 0.7 },
+      { "per_person": 310000, "reduction": 0.5 },
+      { "per_person": 570000, "reduction": 0.2 }
+    ]
+  },
+  "care_65": {
+    "monthly_base": 6225,
+    "low_income": 826500,
+    "middle_income": 1200000,
+    "household_exempt": [ 0.285, 0.485, 0.685 ],
+    "person_exempt": [ 0.9, 1 ],
+    "taxed": [
+      { "below": 1200000, "factor": 1.2 },
+      { "below": 2100000, "factor": 1.3 },
+      { "below": 3200000, "factor": 1.5 },
+      { "below": 4200000, "factor": 1.7 },
+      { "below": 5200000, "factor": 1.9 },
+      { "below": 6200000, "factor": 2.1 },
+      { "below": 7200000, "factor": 2.3 },
+      { "below": null, "factor": 2.4 }
+    ]
+  },
+  "sources": [
+    "https://www.city.bunkyo.lg.jp/documents/10734/02_siryou2.pdf",
+    "https://www.hokeniryo.metro.tokyo.lg.jp/documents/d/hokeniryo/tokubetuku202605-pdf",
+    "https://www.city.setagaya.lg.jp/02060/300.html",
+    "https://www.mhlw.go.jp/stf/newpage_72371.html",
+    "https://www.city.chiba.jp/hokenfukushi/iryoeisei/hoken/kouki_keigen2.html",
+    "https://www.mhlw.go.jp/content/12303500/001253798.pdf",
+    "https://www.mhlw.go.jp/content/zaiseinoshikumi.pdf",
+    "https://www.mhlw.go.jp/content/12300000/001576452.pdf",
+    "https://www.nenkin.go.jp/service/kokunen/hokenryo/hokenryo.html",
+    "https://www.nenkin.go.jp/service/kokunen/kanyu/20150119.html"
+  ]
+}

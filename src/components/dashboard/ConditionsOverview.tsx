@@ -97,7 +97,8 @@ function policyRows({ settings }: ProjectData): Row[] {
         { label: '社会保険', value: p.socialInsuranceModel === 'national' ? '国保・国民年金' : '会社員など' },
         { label: '公的年金', value: p.publicPensionAutoCalculationEnabled !== false
             ? '自動計算 ' + (p.publicPensionClaimAge ?? 65) + '歳から' : '手入力' },
-        { label: '65歳以降の追加保険料', value: '1人 年 ' + man((p.retirementInsuranceAnnualYen ?? 0) / 10000) },
+        { label: '退職後などの保険料', value: p.autoNonEmployeeInsuranceEnabled ? '自動計算'
+            : '65歳以降 1人 年 ' + man((p.retirementInsuranceAnnualYen ?? 0) / 10000) },
         { label: '生活費 / 物価の上昇', value: '年 ' + num(settings.rates.living) + '% / ' + num(settings.rates.inflation) + '%' }
     ];
     if (p.hometownDonationYen) rows.push({ label: '寄附', value: '年 ' + man(p.hometownDonationYen / 10000) });

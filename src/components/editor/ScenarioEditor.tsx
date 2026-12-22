@@ -18,7 +18,7 @@ export function ScenarioEditor({ data, update }: EditorProps) {
             </select>
         </label>
         {!!settings.deathAge && <>
-            <p className="wide hint">本人の収入と個人固定費を止めます。遺族年金は子の人数と死亡前年の給与で簡易推計します。ローンの完済は「住まい」で選べます。</p>
+            <p className="wide hint">本人の収入と個人固定費を止めます。遺族年金は子や配偶者の年齢・性別と本人の加入実績から概算し、2028年4月以降の死亡には改正後の制度を使います。ローンの完済は「住まい」で選べます。</p>
             <Numeric label="死亡後の生活費割合" value={+(death.livingCostFactor * 100).toFixed(4)} unit="%"
                 onChange={v => patch({ livingCostFactor: v / 100 })} />
             <Numeric label="末子独立後の追加倍率" value={+(death.independentChildFactor * 100).toFixed(4)} unit="%"

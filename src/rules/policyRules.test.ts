@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { basicDeductionYen, estimateIncomeAmountManYen, idecoAnnualLimit, estimateAnnualTaxAndSocialInsurance } from './policyRules';
-import { childDeduction, spouseDeduction, survivorEstimate } from './family';
+import { childDeduction, spouseDeduction } from './family';
 import { socialPremiumYen } from './socialInsurance';
 import { initialData } from '../store/initialData';
 import { starterPlan } from '../lib/planEdits';
@@ -76,7 +76,6 @@ describe('household policy', () => {
         plan.settings.deathAge = 36;
         const result = calculateSimulation(plan)[1];
         expect(result.income.survivorPension).toBeGreaterThan(0);
-        expect(result.income.survivorPension).toBe(survivorEstimate(2026, plan.people, 700));
         const spouse = estimateAnnualTaxAndSocialInsurance({
             year: 2026, age: 34, annualSalaryIncomeManYen: 400, annualPublicPensionIncomeManYen: 0
         });

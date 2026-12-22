@@ -45,7 +45,8 @@ describe('edit invariants', () => {
         expect(data.people).toHaveLength(1);
         expect(data.incomes).toHaveLength(0);
         const years = calculateSimulation(data);
-        expect(years[0].assets.total).toBe(320);
+        expect(years[0].assets.total).toBeCloseTo(320 - years[0].expense.socialInsurance);
+        expect(years[0].expense.socialInsurance).toBeGreaterThan(20);
         expect(years.every(r => r.expense.repayment === 0)).toBe(true);
     });
 });

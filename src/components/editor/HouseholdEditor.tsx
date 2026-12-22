@@ -1,6 +1,6 @@
 import type { Income, Person } from '../../types';
 import { formatAmount } from '../../lib/format';
-import { grossAtAge } from '../../logic/income';
+import { grossAtAge } from '../../logic/salary';
 import { changePeriod, newId, removePerson } from '../../lib/planEdits';
 import { Add, Choice, EditorProps, Group, Numeric, TextField, Toggle, replaceRow } from './Fields';
 import { cloneDefaultEducationStages } from './options';

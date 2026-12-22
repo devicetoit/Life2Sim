@@ -9,6 +9,7 @@ describe('decision summaries', () => {
     it('distinguishes liquidity and total assets and never supplies a substitute year', () => {
         const plan = starterPlan(60, 0, 12, 1, 0, 2026);
         plan.settings.endAge = 64;
+        plan.settings.policy!.autoNonEmployeeInsuranceEnabled = false;
         plan.assets.push({ ...initialData.assets[2], initialAmount: 30, rate: 0 });
         const summary = projection(calculateSimulation(plan));
         expect(summary.retirement).toBeUndefined();
@@ -19,8 +20,13 @@ describe('decision summaries', () => {
     });
 
     it('compares identical calendar years, even when ages differ', () => {
-        const a = calculateSimulation(starterPlan(35, 0, 20, 0, 0, 2026));
-        const b = calculateSimulation(starterPlan(40, 0, 5, 0, 0, 2027));
+        const run = (age: number, cash: number, year: number) => {
+            const plan = starterPlan(age, 0, cash, 0, 0, year);
+            plan.settings.policy!.autoNonEmployeeInsuranceEnabled = false;
+            return calculateSimulation(plan);
+        };
+        const a = run(35, 20, 2026);
+        const b = run(40, 5, 2027);
         expect(difference(a[0], byYear(b))).toBeUndefined();
         expect(difference(a[1], byYear(b))).toBe(15);
     });

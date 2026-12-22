@@ -43,18 +43,25 @@ export function PolicyEditor({ data, update }: EditorProps) {
             <div className="wide"><Choice label="世帯の社会保険モデル" value={policy.socialInsuranceModel ?? 'employee'}
                 options={{ employee: '被用者保険（協会けんぽ・厚生年金）', national: '国保・国民年金' }}
                 onChange={socialInsuranceModel => set({ socialInsuranceModel })} /></div>
+            <Toggle label="勤務先の保険以外の保険料を自動計算" checked={!!policy.autoNonEmployeeInsuranceEnabled}
+                onChange={autoNonEmployeeInsuranceEnabled => set({ autoNonEmployeeInsuranceEnabled })} />
+            <p className="wide hint">{policy.autoNonEmployeeInsuranceEnabled
+                ? '国保・国民年金・介護保険（65歳以上）・後期高齢者医療（75歳以上）を所得から概算します。国保は東京23区、ほかは全国平均の2026年度の料率です。会社員に扶養される年収130万円（60歳以上は180万円）未満の配偶者には保険料がかかりません。'
+                : '退職後や無職期間の保険料は、下の入力額だけを使います。'}</p>
             {policy.socialInsuranceModel === 'national' ? <>
+                {!policy.autoNonEmployeeInsuranceEnabled && <>
                 <Numeric label="国保料・世帯年額" unit="円" value={policy.nationalHealthInsuranceHouseholdBaseYen}
                     onChange={nationalHealthInsuranceHouseholdBaseYen => set({ nationalHealthInsuranceHouseholdBaseYen })} />
                 <Numeric label="国保料・大人1人年額" unit="円" value={policy.nationalHealthInsurancePerMemberYen}
                     onChange={nationalHealthInsurancePerMemberYen => set({ nationalHealthInsurancePerMemberYen })} />
                 <Numeric label="国民年金・1人月額" unit="円" value={policy.nationalPensionMonthlyYen}
                     onChange={nationalPensionMonthlyYen => set({ nationalPensionMonthlyYen })} />
+                </>}
                 <Numeric label="国民年金開始年齢" unit="歳" value={policy.nationalPensionStartAge}
                     onChange={nationalPensionStartAge => set({ nationalPensionStartAge })} />
                 <Numeric label="国民年金終了年齢" unit="歳" value={policy.nationalPensionEndAge}
                     onChange={nationalPensionEndAge => set({ nationalPensionEndAge })} />
-                <p className="wide hint">国保の所得割や子ども分は世帯年額に含めてください。0円の項目は支出に含まれません。</p>
+                {!policy.autoNonEmployeeInsuranceEnabled && <p className="wide hint">国保の所得割や子ども分は世帯年額に含めてください。0円の項目は支出に含まれません。</p>}
             </> : <>
                 <Choice<string> label="健康保険料率地域" value={policy.healthInsuranceRegion ?? 'tokyo'} options={regions}
                     onChange={healthInsuranceRegion => set({ healthInsuranceRegion })} />
@@ -67,7 +74,7 @@ export function PolicyEditor({ data, update }: EditorProps) {
             </>}
             <Numeric label="65歳以降の追加保険料" unit="円" value={policy.retirementInsuranceAnnualYen ?? 0}
                 onChange={retirementInsuranceAnnualYen => set({ retirementInsuranceAnnualYen })} />
-            <p className="hint">本人・配偶者それぞれの年額です。自動計算に含まれない医療・介護保険料を補います。</p>
+            <p className="hint">本人・配偶者それぞれの年額です。{policy.autoNonEmployeeInsuranceEnabled ? '自動計算の額に上乗せします。お住まいの地域との差の調整に使えます。' : '医療・介護保険料の合計を入力してください。'}</p>
         </Group>
         <Group title="所得控除・寄附" open={false}>
             <Toggle label="配偶者控除を自動判定" checked={!!policy.autoSpouseDeductionEnabled}

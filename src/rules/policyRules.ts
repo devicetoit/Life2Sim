@@ -62,6 +62,12 @@ function incomeYen(input: IncomeInput) {
 
 export const estimateIncomeAmountManYen = (input: IncomeInput) => incomeYen(input) / YEN;
 
+// Total income up to which no resident tax is due, using the thresholds of large cities.
+export function residentExemptionYen(dependents: number) {
+    const { single_exemption_yen: single, family_exemption_per_person: person, family_exemption_extra: extra } = tax.resident_tax;
+    return dependents > 0 ? person * (dependents + 1) + extra : single;
+}
+
 const roundedBase = (amount: number) => Math.max(0, Math.floor(amount / 1000) * 1000);
 function nationalTax(base: number) {
     const bracket = tax.income_tax.brackets.find(b => b.up_to === null || base <= b.up_to)!;
@@ -94,6 +100,8 @@ export interface MortgageCredit {
 }
 
 interface TaxInput extends IncomeInput {
+    socialPremiumYen?: number; // Replaces the employee estimate
+    residentDependents?: number;
     annualRetirementIncomeManYen?: number;
     additionalDeductionYen?: number;
     residentDeductionYen?: number;
@@ -107,7 +115,7 @@ export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
     const { context = {}, year = 2025, primary = true, mortgageTaxCredit: credit } = input;
     const salary = input.annualSalaryIncomeManYen * YEN;
     const income = incomeYen(input);
-    const social = socialPremiumYen(salary, input.age, year, context);
+    const social = input.socialPremiumYen ?? socialPremiumYen(salary, input.age, year, context);
     const enhanced = !!input.hasYoungDependent && (year === 2026 || year === 2027);
     const taxableBase = (resident: boolean) => {
         const extra = resident ? input.residentDeductionYen ?? input.additionalDeductionYen : input.additionalDeductionYen;
@@ -118,7 +126,7 @@ export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
     const additional = tax.income_tax.additional_rates.filter(r => r.from <= year).at(-1);
     const surtax = additional ? additional.defense + additional.reconstruction : tax.income_tax.reconstruction_surtax_rate;
     const national = nationalTax(taxable);
-    const exempt = income <= tax.resident_tax.single_exemption_yen;
+    const exempt = income <= residentExemptionYen(input.residentDependents ?? 0);
     const perCapita = exempt ? 0 : (context.residentTaxPerCapitaYen ?? 5000) + (context.residentTaxPerCapitaExtraYen ?? 0);
     const local = exempt ? 0 : taxableBase(true) * tax.resident_tax.standard_income_levy_rate;
     const mortgage = credit && income <= 20000000

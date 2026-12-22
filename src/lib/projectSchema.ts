@@ -25,6 +25,7 @@ const policy = z.object({
     lifeInsuranceGeneralPremiumYen: yen, lifeInsuranceMedicalPremiumYen: yen, lifeInsurancePensionPremiumYen: yen,
     earthquakeInsurancePremiumYen: yen, hometownDonationYen: yen, publicPensionAutoCalculationEnabled: z.boolean(),
     publicPensionClaimAge: age.min(60).max(75), otherPensionMonthlyYen: yen, retirementInsuranceAnnualYen: yen,
+    autoNonEmployeeInsuranceEnabled: z.boolean(),
     idecoCategory: z.enum(['self_employed', 'company_employee_no_corporate_pension',
         'company_employee_with_corporate_pension', 'public_servant', 'dependent_spouse'])
 }).partial();

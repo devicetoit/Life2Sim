@@ -7,6 +7,7 @@ function example(startAge = 35) {
     const data = starterPlan(startAge, 0, 2000, 0, 0, 2027);
     data.assets.push({ id: 'fund', name: '株式', type: 'investment', term: 'medium', rate: 10, initialAmount: 0 });
     data.assets.push({ id: 'dc', name: '確定拠出', type: 'dc', term: 'long', rate: 0, initialAmount: 0 });
+    data.settings.policy!.autoNonEmployeeInsuranceEnabled = false;
     data.settings.assetTransferAges = { dc: 75, investment: 75 };
     return data;
 }

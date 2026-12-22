@@ -75,9 +75,12 @@
     "per_capita_yen_default": 4000,
     "forest_environment_tax_yen_default": 1000,
     "basic_deduction": [ 430000, 290000, 150000, 0 ],
-    "single_exemption_yen": 450000
+    "single_exemption_yen": 450000,
+    "family_exemption_per_person": 350000,
+    "family_exemption_extra": 310000
   },
   "sources": [
+    "https://www.city.edogawa.tokyo.jp/e013/kurashi/zeikin/juminzei/zei_gaiyo/hikazei.html",
     "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2025/pdf/Q/Q17.pdf",
     "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/Q/Q17.pdf",
     "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1411.htm",

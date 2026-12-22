@@ -1,35 +1,8 @@
 import type { AnnualResult, Person, ProjectData } from '../types';
-import { estimateBasicPensionAnnualManYen, getPensionClaimAdjustmentFactor } from '../rules/policyRules';
-import { childAllowance, survivorEstimate } from '../rules/family';
-import { pensionablePayYen } from '../rules/socialInsurance';
-import pension from '../rules/pension.json';
-
-export const grossAtAge = (inc: ProjectData['incomes'][number], personAge: number): number => {
-    let gross = inc.amount;
-
-    if (inc.peakAmount != null && inc.peakAge != null) {
-        if (personAge <= inc.peakAge) {
-            const totalYears = inc.peakAge - inc.startAge;
-            const elapsed = personAge - inc.startAge;
-            const ratio = totalYears > 0 ? elapsed / totalYears : 1;
-            gross = inc.amount + (inc.peakAmount - inc.amount) * (1 - Math.pow(1 - ratio, 1.4));
-        } else {
-            const elapsedSincePeak = personAge - inc.peakAge;
-            const plateauYears = 2;
-            if (elapsedSincePeak <= plateauYears) {
-                gross = inc.peakAmount;
-            } else {
-                const decayElapsed = elapsedSincePeak - plateauYears;
-                gross = inc.peakAmount * Math.pow(1 - (inc.annualDecayRate ?? 0.005), decayElapsed);
-            }
-        }
-    } else if (inc.annualGrowthRate) {
-        const elapsed = personAge - inc.startAge;
-        gross = gross * Math.pow(1 + inc.annualGrowthRate, elapsed);
-    }
-
-    return gross;
-};
+import { childAllowance } from '../rules/family';
+import { automaticPension } from './pension';
+import { grossAtAge } from './salary';
+import { householdSurvivorPension } from './survivor';
 
 type Earned = Pick<AnnualResult['income'], 'self'>['self'];
 export interface PersonIncome extends Earned {
@@ -39,38 +12,6 @@ export interface PersonIncome extends Earned {
 }
 
 const emptyEarned = () => ({ salary: 0, publicPension: 0, privatePension: 0, individualPension: 0 });
-
-function automaticPension(data: ProjectData, person: Person, year: number) {
-    const { policy, baseYear } = data.settings;
-    const age = year - person.birthYear;
-    const claimAge = policy?.publicPensionClaimAge ?? 65;
-    if (age < claimAge) return 0;
-    const national = policy?.socialInsuranceModel === 'national';
-    const salaries = data.incomes.filter(row => row.personId === person.id && row.category === 'salary');
-    const firstAge = baseYear - person.birthYear;
-    let months = person.pastCoverageMonths ?? 0;
-    let employee = person.pastEmployeePension ?? 0;
-    let qualifyingMonths = months;
-    // Use only the history already earned by the start of this projection year.
-    for (let a = 0; a < Math.min(age, 70); a++) {
-        const amount = salaries.reduce((sum, row) =>
-            a >= row.startAge && a <= row.endAge ? sum + grossAtAge(row, a) : sum, 0);
-        const covered = national
-            ? a >= (policy.nationalPensionStartAge ?? 20) && a <= (policy.nationalPensionEndAge ?? 59)
-            : amount > 0;
-        if (covered && (person.pastCoverageMonths == null || a >= firstAge)) {
-            qualifyingMonths += 12;
-            if (a >= 20 && (a < 60 || national)) months += 12;
-        }
-        if (!national && amount > 0 && (person.pastEmployeePension == null || a >= firstAge)) {
-            const base = pensionablePayYen(amount * 10000, person.birthYear + a, policy ?? {});
-            employee += base * pension.earnings_related.annual_rate / 10000;
-        }
-    }
-    if (qualifyingMonths < pension.old_age_basic_pension.minimum_coverage_years * 12) return 0;
-    return estimateBasicPensionAnnualManYen({ year, claimAge, coverageMonths: months })
-        + employee * getPensionClaimAdjustmentFactor(claimAge);
-}
 
 function personIncome(data: ProjectData, person: Person, year: number): PersonIncome {
     const result = { ...emptyEarned(), retirement: 0, other: 0, allowance: 0 };
@@ -90,7 +31,7 @@ function personIncome(data: ProjectData, person: Person, year: number): PersonIn
             case 'other': result.other += gross; break;
         }
     }
-    if (auto) result.publicPension = automaticPension(data, person, year);
+    if (auto) result.publicPension = automaticPension(data, person, year).total;
     return result;
 }
 
@@ -103,10 +44,7 @@ export function householdIncome(data: ProjectData, year: number, isDead: boolean
     for (const person of data.people) {
         if (person.birthYear > year) continue;
         if (person.relation === 'self' && isDead) {
-            const priorYear = person.birthYear + (data.settings.deathAge ?? 0) - 1;
-            const salary = personIncome(data, person, priorYear).salary;
-            income.survivorPension = survivorEstimate(year, data.people,
-                data.settings.policy?.socialInsuranceModel === 'national' ? 0 : salary);
+            income.survivorPension = householdSurvivorPension(data, person, year);
             continue;
         }
         const amounts = personIncome(data, person, year);

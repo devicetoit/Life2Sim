@@ -114,7 +114,7 @@ export const initialData: ProjectData = {
             includeTransfersInIncomeTotal: false
         },
         retirementWithdrawalStrategy: {
-            enabled: false,
+            enabled: true,
             startAge: 65
         },
         policy: {
@@ -143,6 +143,7 @@ export const initialData: ProjectData = {
             deductionOtherYen: 0,
             publicPensionAutoCalculationEnabled: true,
             publicPensionClaimAge: 65,
+            autoNonEmployeeInsuranceEnabled: true,
             idecoCategory: 'company_employee_no_corporate_pension'
         }
     }

@@ -201,6 +201,7 @@ export interface SimulationSettings {
         idecoCategory?: 'self_employed' | 'company_employee_no_corporate_pension' | 'company_employee_with_corporate_pension' | 'public_servant' | 'dependent_spouse';
         otherPensionMonthlyYen?: number;
         retirementInsuranceAnnualYen?: number;
+        autoNonEmployeeInsuranceEnabled?: boolean; // 退職後・無職期間・自営業の保険料を自動計算
     };
 }
 

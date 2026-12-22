@@ -121,6 +121,7 @@ button.metric.emphasis:enabled:hover { background: #07534d; border-color: #08413
 .table-controls { margin-block: 14px; }
 .table-controls label { gap: 7px; color: var(--muted); font-size: 13px; }
 .table-scroll { position: relative; max-height: 420px; overflow: auto; border-radius: 9px; border: 1px solid var(--line); }
+.table-scroll.tall { max-height: max(420px, 70vh); }
 .table-scroll + .hint { margin: 10px 0; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; text-align: right; white-space: nowrap; }
 table th, table td { border-bottom: 1px solid #e6eded; padding: 0 14px; height: 42px; }
@@ -195,3 +196,16 @@ table tr:hover :is(th:first-child,td) { background: #f0f7f4; }
 .guide h3 { margin-top: 15px; font-size: 14px; color: var(--ink); }
 .guide ul { margin-top: 8px; }
 .guide li + li { margin-top: 6px; }
+
+.conditions { background: white; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px 20px; }
+.conditions-heading, .condition-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.conditions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; margin-top: 12px; }
+.condition-card { display: flex; flex-direction: column; min-width: 0; padding: 8px 14px 12px; border: 1px solid var(--line); border-radius: 11px; font-size: 13px; }
+.condition-title button { font-size: 12px; gap: 4px; }
+.condition-card dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.condition-card dt { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.condition-card dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.condition-card .condition-year { margin-top: auto; padding-top: 8px; }
+.condition-card .condition-year > div { border-top: 1px solid var(--line); padding-top: 8px; }
+.condition-year dd { color: var(--green); }
+@media (max-width: 680px) { .conditions { padding: 12px; } }

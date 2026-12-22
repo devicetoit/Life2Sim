@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useStore } from '../store';
 
-interface Notice {
+export interface Notice {
     text: string;
     failed: boolean;
 }

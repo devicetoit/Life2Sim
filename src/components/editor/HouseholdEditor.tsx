@@ -1,4 +1,6 @@
 import type { Income, Person } from '../../types';
+import { formatAmount } from '../../lib/format';
+import { grossAtAge } from '../../logic/income';
 import { changePeriod, newId, removePerson } from '../../lib/planEdits';
 import { Add, Choice, EditorProps, Group, Numeric, TextField, Toggle, replaceRow } from './Fields';
 import { cloneDefaultEducationStages } from './options';
@@ -68,7 +70,7 @@ export function HouseholdEditor({ data, update }: EditorProps) {
     </>;
 }
 
-export function IncomeEditor({ data, update }: EditorProps) {
+export function IncomeEditor({ data, update, year }: EditorProps) {
     const { settings, people } = data;
     const auto = settings.policy?.publicPensionAutoCalculationEnabled !== false;
     const self = people.find(p => p.relation === 'self')!;
@@ -89,14 +91,25 @@ export function IncomeEditor({ data, update }: EditorProps) {
             const inactive = auto && row.category === 'public_pension' && ['self','spouse'].includes(person?.relation ?? '');
             const edit = (patch: Partial<Income>) => update(d => ({ ...d, incomes: replaceRow(d.incomes, row, patch) }));
             const remove = () => update(d => ({ ...d, incomes: d.incomes.filter(i => i !== row) }));
+            const peaked = row.peakAge != null && row.peakAmount != null;
+            const age = year != null && person ? year - person.birthYear : undefined;
             return <Group key={row.id} open={!inactive} title={person?.name + ' ' + row.name + (inactive ? '（休止中）' : '')} onRemove={remove}>
                 <Choice<string> label="対象者" value={row.personId} options={Object.fromEntries(people.map(p => [p.id, p.name]))}
                     onChange={personId => edit({ personId })} />
                 <Choice label="収入区分" value={row.category} options={incomeCategories} onChange={category => edit({ category })} />
                 <TextField label="収入名" value={row.name} onChange={name => edit({ name })} />
-                <Numeric label="収入金額" value={row.amount} unit="万円" disabled={inactive} onChange={amount => edit({ amount })} />
+                <Numeric label={peaked ? '開始時の収入金額' : '収入金額'} value={row.amount} unit="万円" disabled={inactive} onChange={amount => edit({ amount })} />
                 <Numeric label="収入開始年齢" value={row.startAge} unit="歳" disabled={inactive} onChange={startAge => edit({ startAge })} />
                 <Numeric label="収入終了年齢" value={row.endAge} unit="歳" disabled={inactive} onChange={endAge => edit({ endAge })} />
+                {!inactive && peaked && <div className="wide peak-note">
+                    <p className="hint">{row.peakAge}歳で{formatAmount(row.peakAmount!)}万円になる設定です。開始額を変えても{row.peakAge}歳の金額は変わりません。</p>
+                    <button type="button" className="text-action"
+                        onClick={() => edit({ peakAmount: undefined, peakAge: undefined })}>ピーク設定を解除</button>
+                </div>}
+                {!inactive && age != null && <output className="wide income-preview" aria-label={person?.name + ' ' + row.name + 'の選択年の金額'}>
+                    <span>{year}年（{age}歳）の金額</span>
+                    <strong>{age >= row.startAge && age <= row.endAge ? formatAmount(grossAtAge(row, age)) + '万円' : '対象期間外'}</strong>
+                </output>}
                 {!inactive && <details className="wide sub-fields">
                     <summary>昇給・ピークの設定</summary>
                     <div className="edit-grid">

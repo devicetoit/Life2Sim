@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useMemo, useRef, useState } from 'react';
 import { CircleAlert, ChartColumn, ChartNoAxesCombined, Layers, Table, TrendingDown } from 'lucide-react';
 import { useStore } from '../../store';
 import type { AnnualGroup } from '../../lib/annualColumns';
@@ -11,9 +11,10 @@ import { SummaryCards } from './SummaryCards';
 import { YearDetail } from './YearDetail';
 import { Assumptions } from './Assumptions';
 import { Insights } from './Insights';
+import { loadTable } from '../deferred';
 import Timeline from '../charts/Timeline';
 
-const AnnualTable = lazy(() => import('../table/AnnualTable'));
+const AnnualTable = lazy(loadTable);
 const views = {
     assets: { name: '資産推移', icon: ChartNoAxesCombined },
     breakdown: { name: '資産内訳', icon: Layers },
@@ -30,7 +31,7 @@ interface ReportProps {
     review: () => void;
 }
 
-export function Report({ edit, summary, choose, overview, review }: ReportProps) {
+export const Report = memo(function Report({ edit, summary, choose, overview, review }: ReportProps) {
     const { data, results, comparison, error, pin, updateData } = useStore();
     const [view, setView] = useState<View>('assets');
     const [group, setGroup] = useState<AnnualGroup>('概要');
@@ -93,4 +94,4 @@ export function Report({ edit, summary, choose, overview, review }: ReportProps)
         <Assumptions data={data} results={results} edit={edit} />
         <p className="disclaimer">入力した条件に基づく概算です。年金加入歴や退職後の保険料など、計算の前提をご確認ください。</p>
     </>;
-}
+});

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CloudRain, Lightbulb, Scale } from 'lucide-react';
 import type { AnnualResult, ProjectData } from '../../types';
-import { explain, improvements, type Idea } from '../../lib/insights';
+import { explain, findImprovements, type Idea, type Improvements } from '../../lib/insights';
 import { formatSigned, formatWholeMan as man } from '../../lib/format';
 
 interface Props {
@@ -42,7 +42,7 @@ function Reasons({ results }: { results: AnnualResult[] }) {
     </section>;
 }
 
-type Found = ReturnType<typeof improvements>;
+type Found = Improvements;
 
 function effect(now?: number, next?: number) {
     if (now == null) return '';
@@ -88,7 +88,19 @@ export function Insights({ data, results, comparing, tryIdea }: Props) {
     const [found, setFound] = useState<{ results: AnnualResult[] } & Found>();
     useEffect(() => {
         // Wait for a pause in typing because every idea runs the whole projection.
-        const timer = setTimeout(() => setFound({ results, ...improvements(data, results) }), 300);
+        const work = findImprovements(data, results);
+        const run = () => {
+            const pause = performance.now() + 8;
+            do {
+                const step = work.next();
+                if (step.done) {
+                    setFound({ results, ...step.value });
+                    return;
+                }
+            } while (performance.now() < pause);
+            timer = setTimeout(run);
+        };
+        let timer = setTimeout(run, 300);
         return () => clearTimeout(timer);
     }, [data, results]);
     const current = found?.results === results;

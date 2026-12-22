@@ -29,7 +29,8 @@ interface Card {
 }
 
 const MAX_ROWS = 6;
-const num = (value: number) => value.toLocaleString('ja-JP');
+const formatter = new Intl.NumberFormat('ja-JP');
+const num = (value: number) => formatter.format(value);
 const man = (value: number) => num(value) + '万円';
 const ages = (start?: number, end?: number) => (start ?? '') + '〜' + (end ?? '') + '歳';
 

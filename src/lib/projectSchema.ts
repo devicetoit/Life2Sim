@@ -1,103 +1,107 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import socialInsurance from '../rules/social_insurance.json';
 
-const id = z.string().min(1).max(100);
-const name = z.string().max(200);
-const age = z.number().int().min(0).max(130);
-const birthYear = z.number().int().min(1800).max(2300);
-const amount = z.number().finite().min(0).max(1e8);
-const yen = z.number().finite().min(0).max(1e12);
-const rate = z.number().finite().min(-100).max(100);
-const interest = rate.min(0);
-const ratio = z.number().finite().min(0).max(1);
+const number = (min: number, max: number) => z.number().check(z.minimum(min), z.maximum(max));
+const whole = (min: number, max: number) => z.number().check(z.int(), z.minimum(min), z.maximum(max));
+const list = <T extends z.ZodMiniType>(row: T, max: number, min = 0) => z.array(row).check(z.minLength(min), z.maxLength(max));
+
+const id = z.string().check(z.minLength(1), z.maxLength(100));
+const name = z.string().check(z.maxLength(200));
+const age = whole(0, 130);
+const birthYear = whole(1800, 2300);
+const amount = number(0, 1e8);
+const yen = number(0, 1e12);
+const rate = number(-100, 100);
+const interest = rate.check(z.minimum(0));
+const ratio = number(0, 1);
 const rateCategory = z.enum(['inflation', 'living', 'living_second', 'fixed', 'education', 'other', 'none']);
-const policy = z.object({
+const policy = z.partial(z.object({
     enabled: z.boolean(),
-    healthInsuranceRegion: z.string().refine(s => Object.keys(socialInsurance.health_insurance.rates_by_region).includes(s)),
+    healthInsuranceRegion: z.string().check(z.refine(s => Object.keys(socialInsurance.health_insurance.rates_by_region).includes(s))),
     employmentInsuranceBusinessType: z.enum(['general', 'agriculture_forestry_fisheries_sake', 'construction']),
     residentTaxPerCapitaYen: yen, residentTaxPerCapitaExtraYen: yen, investmentTaxRate: ratio,
-    nisaLifetimeLimitManYen: amount, nisaLifetimeUsedManYen: amount, salaryBonusRatio: ratio.max(0.9),
-    bonusPaymentsPerYear: z.number().int().min(1).max(12), socialInsuranceModel: z.enum(['employee', 'national']),
+    nisaLifetimeLimitManYen: amount, nisaLifetimeUsedManYen: amount, salaryBonusRatio: ratio.check(z.maximum(0.9)),
+    bonusPaymentsPerYear: whole(1, 12), socialInsuranceModel: z.enum(['employee', 'national']),
     nationalHealthInsuranceHouseholdBaseYen: yen, nationalHealthInsurancePerMemberYen: yen,
     nationalHealthInsuranceAnnualYen: yen, nationalPensionMonthlyYen: yen, nationalPensionStartAge: age,
     nationalPensionEndAge: age, autoSpouseDeductionEnabled: z.boolean(), autoDependentDeductionEnabled: z.boolean(),
-    retirementYearsOfService: age.min(1), dcPastYears: age, deductionSpouseYen: yen, deductionMedicalYen: yen, deductionOtherYen: yen,
+    retirementYearsOfService: age.check(z.minimum(1)), dcPastYears: age, deductionSpouseYen: yen, deductionMedicalYen: yen, deductionOtherYen: yen,
     lifeInsuranceGeneralPremiumYen: yen, lifeInsuranceMedicalPremiumYen: yen, lifeInsurancePensionPremiumYen: yen,
     earthquakeInsurancePremiumYen: yen, hometownDonationYen: yen, publicPensionAutoCalculationEnabled: z.boolean(),
-    publicPensionClaimAge: age.min(60).max(75), otherPensionMonthlyYen: yen, retirementInsuranceAnnualYen: yen,
+    publicPensionClaimAge: age.check(z.minimum(60), z.maximum(75)), otherPensionMonthlyYen: yen, retirementInsuranceAnnualYen: yen,
     autoNonEmployeeInsuranceEnabled: z.boolean(),
     idecoCategory: z.enum(['self_employed', 'company_employee_no_corporate_pension',
         'company_employee_with_corporate_pension', 'public_servant', 'dependent_spouse'])
-}).partial();
+}));
 
 const settings = z.object({
-    startAge: age, endAge: age, baseYear: birthYear, deathAge: age.optional(), policy: policy.optional(),
-    rates: z.object({ inflation: rate, living: rate, living_second: rate.default(0), fixed: rate,
-        education: rate, other: rate, none: z.literal(0).default(0) }),
-    deathSettings: z.object({
-        livingCostFactor: z.number().min(0).max(5), independentChildFactor: z.number().min(0).max(5),
+    startAge: age, endAge: age, baseYear: birthYear, deathAge: z.optional(age), policy: z.optional(policy),
+    rates: z.object({ inflation: rate, living: rate, living_second: z._default(rate, 0), fixed: rate,
+        education: rate, other: rate, none: z._default(z.literal(0), 0) }),
+    deathSettings: z.optional(z.object({
+        livingCostFactor: number(0, 5), independentChildFactor: number(0, 5),
         independentAge: age, funeralCost: amount, emergencyFund: amount, recoveryFund: amount
-    }).optional(),
-    assetTransferAges: z.object({ investment: age, dc: age }).partial().optional(),
-    glipCompatibility: z.object({ includeTransfersInIncomeTotal: z.boolean().optional() }).optional(),
-    retirementWithdrawalStrategy: z.object({ enabled: z.boolean(), startAge: age }).partial().optional()
+    })),
+    assetTransferAges: z.optional(z.partial(z.object({ investment: age, dc: age }))),
+    glipCompatibility: z.optional(z.object({ includeTransfersInIncomeTotal: z.optional(z.boolean()) })),
+    retirementWithdrawalStrategy: z.optional(z.partial(z.object({ enabled: z.boolean(), startAge: age })))
 });
 
 const housing = z.object({
-    purchaseAge: age, rentOnly: z.boolean().optional(), owned: z.boolean().optional(), cancelLoanOnDeath: z.boolean().optional(),
-    price: amount, downPayment: amount, loanAmount: amount, loanTerm: age.max(100),
-    interestRate: interest, interestPeriods: z.array(z.object({ years: age.min(1), rate: interest })).max(100).default([]),
-    prepayments: z.array(z.object({ id, age, amount })).max(200).default([]),
-    danshinRate: interest.default(0), danshinType: name.default('一般'),
-    allDiseaseRate: interest.default(0), allDiseaseType: name.default('なし'),
-    maintenanceCost: amount, rentalCost: amount, mortgageTaxCreditEnabled: z.boolean().optional(),
-    mortgageTaxCreditHousingCategory: z.enum(['certified', 'zeh', 'energy_saving', 'other']).optional(),
-    mortgageTaxCreditRate: interest.optional(), mortgageTaxCreditYears: age.optional(),
-    mortgageTaxCreditMaxLoanBalance: amount.optional(), mortgageTaxCreditResidentTaxCapYen: yen.optional()
+    purchaseAge: age, rentOnly: z.optional(z.boolean()), owned: z.optional(z.boolean()), cancelLoanOnDeath: z.optional(z.boolean()),
+    price: amount, downPayment: amount, loanAmount: amount, loanTerm: age.check(z.maximum(100)),
+    interestRate: interest, interestPeriods: z._default(list(z.object({ years: age.check(z.minimum(1)), rate: interest }), 100), []),
+    prepayments: z._default(list(z.object({ id, age, amount }), 200), []),
+    danshinRate: z._default(interest, 0), danshinType: z._default(name, '一般'),
+    allDiseaseRate: z._default(interest, 0), allDiseaseType: z._default(name, 'なし'),
+    maintenanceCost: amount, rentalCost: amount, mortgageTaxCreditEnabled: z.optional(z.boolean()),
+    mortgageTaxCreditHousingCategory: z.optional(z.enum(['certified', 'zeh', 'energy_saving', 'other'])),
+    mortgageTaxCreditRate: z.optional(interest), mortgageTaxCreditYears: z.optional(age),
+    mortgageTaxCreditMaxLoanBalance: z.optional(amount), mortgageTaxCreditResidentTaxCapYen: z.optional(yen)
 });
 
 const schema = z.object({
     settings, housing,
-    people: z.array(z.object({
+    people: list(z.object({
         id, name, birthYear, sex: z.enum(['male', 'female']), relation: z.enum(['self', 'spouse', 'child', 'other']),
-        supportedUntilAge: age.optional(), pastCoverageMonths: z.number().int().min(0).max(480).optional(),
-        pastEmployeePension: amount.optional()
-    })).min(1).max(50),
-    incomes: z.array(z.object({
-        id, name, amount, personId: id, startAge: age, endAge: age, taxRate: z.number().finite().optional(),
+        supportedUntilAge: z.optional(age), pastCoverageMonths: z.optional(whole(0, 480)),
+        pastEmployeePension: z.optional(amount)
+    }), 50, 1),
+    incomes: list(z.object({
+        id, name, amount, personId: id, startAge: age, endAge: age, taxRate: z.optional(z.number()),
         category: z.enum(['salary', 'public_pension', 'private_pension', 'individual_pension', 'retirement', 'child_allowance', 'other']),
-        annualGrowthRate: z.number().min(-1).max(1).optional(), annualDecayRate: ratio.optional(),
-        peakAge: age.optional(), peakAmount: amount.optional()
-    })).max(300),
-    assets: z.array(z.object({
+        annualGrowthRate: z.optional(number(-1, 1)), annualDecayRate: z.optional(ratio),
+        peakAge: z.optional(age), peakAmount: z.optional(amount)
+    }), 300),
+    assets: list(z.object({
         id, name, type: z.enum(['cash', 'investment', 'dc']), term: z.enum(['short', 'medium', 'long']),
         initialAmount: amount, rate
-    })).min(1).max(100),
-    contributions: z.array(z.object({
-        id, name, amount, assetId: id, account: z.enum(['standard', 'nisa', 'ideco']).optional(),
-        frequency: z.enum(['monthly', 'yearly']).default('yearly'), startAge: age, endAge: age,
-        targetAssetIdAfterEnd: id.optional()
-    })).max(300),
-    livingCostSteps: z.array(z.object({
+    }), 100, 1),
+    contributions: list(z.object({
+        id, name, amount, assetId: id, account: z.optional(z.enum(['standard', 'nisa', 'ideco'])),
+        frequency: z._default(z.enum(['monthly', 'yearly']), 'yearly'), startAge: age, endAge: age,
+        targetAssetIdAfterEnd: z.optional(id)
+    }), 300),
+    livingCostSteps: list(z.object({
         id, startAge: age,
         breakdown: z.object({ food: amount, communication: amount, dailyGoods: amount, utilities: amount,
-            housing: amount.optional(), hobby: amount, other: amount })
-    })).max(131),
-    events: z.array(z.object({
-        id, name, amount, startAge: age, endAge: age.optional(), interval: age.min(1).optional(),
+            housing: z.optional(amount), hobby: amount, other: amount })
+    }), 131),
+    events: list(z.object({
+        id, name, amount, startAge: age, endAge: z.optional(age), interval: z.optional(age.check(z.minimum(1))),
         category: z.enum(['future_plan', 'irregular', 'education_fund', 'surrender_value', 'other']),
         type: z.enum(['one_time', 'periodic']), rateCategory
-    })).max(500),
-    personalFixedCosts: z.array(z.object({
-        id, name, amount, kind: z.enum(['fixed', 'insurance']).optional(), personId: id.optional(), target: z.enum(['person', 'family']).default('person'),
-        startAge: age.optional(), endAge: age.optional()
-    })).max(300),
-    educationPlans: z.array(z.object({
-        childId: id, templateName: name.optional(), totalAmountOverride: amount.optional(),
-        stages: z.array(z.object({
-            id, name, category: name.optional(), startAge: age, endAge: age, totalAmount: amount.optional()
-        })).max(100).optional()
-    })).max(50)
+    }), 500),
+    personalFixedCosts: list(z.object({
+        id, name, amount, kind: z.optional(z.enum(['fixed', 'insurance'])), personId: z.optional(id), target: z._default(z.enum(['person', 'family']), 'person'),
+        startAge: z.optional(age), endAge: z.optional(age)
+    }), 300),
+    educationPlans: list(z.object({
+        childId: id, templateName: z.optional(name), totalAmountOverride: z.optional(amount),
+        stages: z.optional(list(z.object({
+            id, name, category: z.optional(name), startAge: age, endAge: age, totalAmount: z.optional(amount)
+        }), 100))
+    }), 50)
 });
 
 const labels: Record<string, string> = {

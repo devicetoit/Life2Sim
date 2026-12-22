@@ -54,7 +54,7 @@ export default function Timeline({ mode, results, assets, baseline, selected, ch
     const start = rows[0].age;
     const end = rows[rows.length - 1].age;
     const { lines, layers, min, max } = useMemo(() => series(mode, rows, assets, baseline), [assets, baseline, mode, rows]);
-    const plot = scale(min, max, width, rows.length);
+    const plot = useMemo(() => scale(min, max, width, rows.length), [min, max, width, rows.length]);
     const { x, y, height } = plot;
     const index = (event: PointerEvent<SVGSVGElement>) => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -86,6 +86,22 @@ export default function Timeline({ mode, results, assets, baseline, selected, ch
         ? [...lines, { label: '経常支出', color: '#516673', values: rows.map(r => r.expense.total) }]
         : [...lines, ...layers];
 
+    // Kept between renders because the pointer changes only the marker and the tooltip.
+    const drawing = useMemo(() => <>
+        <Grid plot={plot} rows={rows} />
+        {mode === 'balance' || rows.length === 1 && mode === 'breakdown'
+            ? <BalanceChart layers={layers} plot={plot} />
+            : <AssetChart plot={plot} layers={layers} totals={lines[0].values} />}
+        {lines.map(({ label, values, color, dash }, i) => <g key={label}>
+            <path d={linePath(plot, values)} fill="none" stroke={color}
+                strokeWidth={i === 0 ? 3 : 2} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" />
+            {values.map((v, index) => v != null && values[index + 1] == null && values[index - 1] == null &&
+                <circle key={index} cx={plot.x(index)} cy={plot.y(v)} r={3} fill={color} />)}
+        </g>)}
+    </>, [layers, lines, mode, plot, rows]);
+    const [starts, ends] = useMemo(() => [results.filter(r => r.age <= end), results.filter(r => r.age >= start)]
+        .map(years => years.map(r => <option key={r.age} value={r.age}>{r.age}歳</option>)), [results, start, end]);
+
     return <>
         <div className="chart-legend">
             {lines.map(line => <span key={line.label}><i style={{ borderColor: line.color, borderTopStyle: line.dash ? 'dashed' : 'solid' }} />{line.label}</span>)}
@@ -103,16 +119,7 @@ export default function Timeline({ mode, results, assets, baseline, selected, ch
                     setDrag(index(e));
                 }}
                 onPointerUp={finish} onPointerCancel={() => { setHover(null); setDrag(null); }}>
-                <Grid plot={plot} rows={rows} />
-                {mode === 'balance' || rows.length === 1 && mode === 'breakdown'
-                    ? <BalanceChart layers={layers} plot={plot} />
-                    : <AssetChart plot={plot} layers={layers} totals={lines[0].values} />}
-                {lines.map(({ label, values, color, dash }, i) => <g key={label}>
-                    <path d={linePath(plot, values)} fill="none" stroke={color}
-                        strokeWidth={i === 0 ? 3 : 2} strokeDasharray={dash} strokeLinejoin="round" strokeLinecap="round" />
-                    {values.map((v, index) => v != null && values[index + 1] == null && values[index - 1] == null &&
-                        <circle key={index} cx={x(index)} cy={y(v)} r={3} fill={color} />)}
-                </g>)}
+                {drawing}
                 {dragging && <rect x={Math.min(x(drag), x(hover))} y="8" width={Math.abs(x(drag) - x(hover))}
                     height={plot.span + 4} fill="#12766b" opacity={0.14} />}
                 {point && !dragging && <g>
@@ -132,10 +139,10 @@ export default function Timeline({ mode, results, assets, baseline, selected, ch
             <span className="hint">{mode === 'balance' ? '棒は積立を含む経常支出。臨時収支は除きます。' : '利用可能額は移管前のDCを除く金融資産です。'}</span>
             <div className="plot-range">
                 <select aria-label="表示開始年齢" value={start} onChange={e => changeRange(+e.currentTarget.value, end)}>
-                    {results.filter(r => r.age <= end).map(r => <option key={r.age} value={r.age}>{r.age}歳</option>)}
+                    {starts}
                 </select>〜
                 <select aria-label="表示終了年齢" value={end} onChange={e => changeRange(start, +e.currentTarget.value)}>
-                    {results.filter(r => r.age >= start).map(r => <option key={r.age} value={r.age}>{r.age}歳</option>)}
+                    {ends}
                 </select>
                 <button className="icon-button" aria-label="全期間に戻す" title="全期間に戻す" disabled={!range}
                     onClick={() => setRange(null)}><RotateCcw size={16} /></button>

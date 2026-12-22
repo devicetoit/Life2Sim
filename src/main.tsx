@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
+import { preload } from './components/deferred'
 import { keepDraft } from './lib/draft'
 import './index.css'
 import './components/dashboard/report.css'
@@ -12,3 +13,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <App />
     </React.StrictMode>,
 )
+preload();

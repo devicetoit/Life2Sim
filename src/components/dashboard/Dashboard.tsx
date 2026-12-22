@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowLeftRight, CalendarDays, FolderOpen, LayoutDashboard, PanelRightOpen, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { projection } from '../../lib/projection';
 import { useStore } from '../../store';
@@ -9,8 +9,9 @@ import { NewPlan } from '../editor/NewPlan';
 import { Report } from './Report';
 import { Guide } from './Guide';
 import { RecoveryBoundary } from '../RecoveryBoundary';
+import { loadEditor } from '../deferred';
 
-const DataEditor = lazy(() => import('../editor/DataEditor'));
+const DataEditor = lazy(loadEditor);
 const desktop = () => window.matchMedia('(min-width: 1200px)');
 const subscribe = (callback: () => void) => {
     const query = desktop();
@@ -28,13 +29,14 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
     const [overview, setOverview] = useState(false);
     const [selection, setSelection] = useState<{ planId: number; year: number }>();
     const year = selection?.planId === planId ? selection.year : undefined;
-    const summary = results.length ? projection(results, year) : undefined;
-    const choose = (year: number) => setSelection({ planId, year });
+    const summary = useMemo(() => results.length ? projection(results, year) : undefined, [results, year]);
+    const choose = useCallback((year: number) => setSelection({ planId, year }), [planId]);
     const sidebar = wide && !overview;
-    const edit = (key: Section) => {
+    const edit = useCallback((key: Section) => {
         select(key);
         if (!sidebar) setExpanded(true);
-    };
+    }, [sidebar]);
+    const review = useCallback(() => setExpanded(true), []);
     const { startAge, endAge, baseYear, deathAge } = data.settings;
     const overlap = comparison && results.length > 0 && comparison.results[0].year <= results[results.length - 1].year
         && comparison.results[comparison.results.length - 1].year >= results[0].year;
@@ -106,7 +108,7 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
                     </div>
                 </div>}
                 <RecoveryBoundary key={planId} name="試算結果">
-                    <Report edit={edit} summary={summary} choose={choose} overview={overview} review={() => setExpanded(true)} />
+                    <Report edit={edit} summary={summary} choose={choose} overview={overview} review={review} />
                 </RecoveryBoundary>
                 <Guide cloud={cloud.available} />
             </main>

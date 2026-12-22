@@ -121,12 +121,13 @@ function candidates(data: ProjectData): Idea[] {
 }
 
 // Smallest cut in monthly living costs (steps of 1,000 yen) that keeps funds available throughout.
-export function livingCutNeeded(data: ProjectData) {
+function* findLivingCut(data: ProjectData) {
     const covers = (tenths: number) => shortageAge(calculateSimulation(reduceLiving(data, tenths / 10))) == null;
     let high = Math.floor(Math.max(0, ...data.livingCostSteps.map(monthlyLiving)) * 10);
     if (!high || !covers(high)) return undefined;
     let low = 0;
     while (high - low > 1) {
+        yield;
         const middle = Math.floor((low + high) / 2);
         if (covers(middle)) high = middle;
         else low = middle;
@@ -135,7 +136,7 @@ export function livingCutNeeded(data: ProjectData) {
 }
 
 // Conditions the user cannot control, each applied to the whole plan.
-export function stressTests(data: ProjectData) {
+function* runStressTests(data: ProjectData) {
     const { settings } = data;
     const tests: { id: string; label: string; plan: ProjectData }[] = [];
     const grows = (a: ProjectData['assets'][number]) => a.type !== 'cash' && a.rate > 0
@@ -157,20 +158,41 @@ export function stressTests(data: ProjectData) {
             ? { ...row, amount: row.amount * 0.9, peakAmount: row.peakAmount == null ? undefined : row.peakAmount * 0.9 } : row) }
     });
     if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: patchSettings(data, { endAge: 100 }) });
-    return tests.map(({ id, label, plan }) => {
+    const risks = [];
+    for (const { id, label, plan } of tests) {
+        yield;
         const changed = calculateSimulation(plan);
         const last = changed[changed.length - 1];
-        return { id, label, age: last.age, total: last.assets.total, shortage: shortageAge(changed) };
-    });
+        risks.push({ id, label, age: last.age, total: last.assets.total, shortage: shortageAge(changed) });
+    }
+    return risks;
 }
 
-export function improvements(data: ProjectData, results: AnnualResult[]) {
+// Yields between simulations so that the screen can respond while they run.
+export function* findImprovements(data: ProjectData, results: AnnualResult[]) {
     const closing = results[results.length - 1].assets.total;
-    const ideas = candidates(data).flatMap(idea => {
+    const ideas = [];
+    for (const idea of candidates(data)) {
         const changed = calculateSimulation(idea.apply(data));
         const gain = changed[changed.length - 1].assets.total - closing;
-        return gain > 0.05 ? [{ ...idea, gain, shortage: shortageAge(changed) }] : [];
-    }).sort((a, b) => b.gain - a.gain);
+        if (gain > 0.05) ideas.push({ ...idea, gain, shortage: shortageAge(changed) });
+        yield;
+    }
+    ideas.sort((a, b) => b.gain - a.gain);
     const shortage = shortageAge(results);
-    return { ideas, risks: stressTests(data), shortage, cut: shortage == null ? undefined : livingCutNeeded(data) };
+    const risks = yield* runStressTests(data);
+    return { ideas, risks, shortage, cut: shortage == null ? undefined : yield* findLivingCut(data) };
 }
+
+function finish<T>(work: Generator<undefined, T>): T {
+    for (;;) {
+        const step = work.next();
+        if (step.done) return step.value;
+    }
+}
+
+export const livingCutNeeded = (data: ProjectData) => finish(findLivingCut(data));
+export const stressTests = (data: ProjectData) => finish(runStressTests(data));
+export const improvements = (data: ProjectData, results: AnnualResult[]) => finish(findImprovements(data, results));
+
+export type Improvements = ReturnType<typeof improvements>;

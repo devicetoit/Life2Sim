@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { basicDeductionYen, estimateIncomeAmountManYen, idecoAnnualLimit, estimateAnnualTaxAndSocialInsurance } from './policyRules';
+import { basicDeductionYen, estimateIncomeAmountManYen, estimateAnnualTaxAndSocialInsurance } from './policyRules';
 import { childDeduction, spouseDeduction } from './family';
+import { idecoAnnualLimit } from './ideco';
 import { socialPremiumYen } from './socialInsurance';
 import { initialData } from '../store/initialData';
 import { starterPlan } from '../lib/planEdits';

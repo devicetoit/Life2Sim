@@ -41,10 +41,8 @@ export const withPolicyDefaults = (data: ProjectData): ProjectData => {
         ...(data.settings.policy || {}),
         enabled: true
     };
-    if (
-        data.settings.policy?.nationalHealthInsurancePerMemberYen == null
-        && mergedPolicy.nationalHealthInsuranceAnnualYen !== undefined
-    ) {
+    // Older files stored one annual amount per person.
+    if (data.settings.policy?.nationalHealthInsurancePerMemberYen == null) {
         mergedPolicy.nationalHealthInsurancePerMemberYen = mergedPolicy.nationalHealthInsuranceAnnualYen;
     }
     return {

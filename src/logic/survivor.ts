@@ -1,17 +1,17 @@
 import type { Person, ProjectData } from '../types';
 import { survivorPension } from '../rules/survivorPension';
 import { estimateIncomeAmountManYen } from '../rules/policyRules';
-import { automaticPension, pensionFromSalary, pensionHistory } from './pension';
+import { pensionFromSalary, type Pensions } from './pension';
 import { salaryAt } from './salary';
 
-export function householdSurvivorPension(data: ProjectData, self: Person, year: number) {
+export function householdSurvivorPension(data: ProjectData, pensions: Pensions, self: Person, year: number) {
     const deathAge = data.settings.deathAge ?? 0;
     const deathYear = self.birthYear + deathAge;
-    const history = pensionHistory(data, self, deathAge);
+    const history = pensions.history(self, deathAge);
     const lastSalary = salaryAt(data, self, deathYear - 1) || salaryAt(data, self, deathYear);
     const insured = data.settings.policy?.socialInsuranceModel !== 'national' && lastSalary > 0 && deathAge < 70;
     const spouse = data.people.find(p => p.relation === 'spouse' && p.birthYear <= deathYear);
-    const own = spouse && automaticPension(data, spouse, year);
+    const own = spouse && pensions.oldAge(spouse, year);
     return survivorPension({
         year, deathYear,
         childBirthYears: data.people.filter(p => p.relation === 'child' && p.birthYear <= deathYear).map(p => p.birthYear),

@@ -3,7 +3,7 @@ import { ArrowLeftRight, CalendarDays, FolderOpen, LayoutDashboard, PanelRightOp
 import { projection } from '../../lib/projection';
 import { useStore } from '../../store';
 import type { CloudPlan } from '../../lib/useCloudPlan';
-import type { Section } from '../editor/DataEditor';
+import type { Section } from '../../lib/sections';
 import { Modal } from '../Modal';
 import { NewPlan } from '../editor/NewPlan';
 import { Report } from './Report';

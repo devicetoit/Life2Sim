@@ -1,5 +1,10 @@
 import type { AnnualResult, Income, ProjectData } from '../types';
+import { isCouple, estimatesPension } from '../logic/coverage';
 import { calculateSimulation } from '../logic/engine';
+import { monthlyLiving } from '../logic/expenses';
+import { pensionClaimAge } from '../logic/settings';
+import { patchPolicy, patchSettings, roundToYen } from './planEdits';
+import { firstShortage, fixedCosts } from './projection';
 
 const sum = (years: AnnualResult[], get: (r: AnnualResult) => number) => years.reduce((total, r) => total + get(r), 0);
 const spending = (r: AnnualResult) => r.expense.total - r.expense.investment + r.cashflow.oneTimeExpense;
@@ -12,12 +17,10 @@ export function explain(results: AnnualResult[]) {
     const salary = sum(results, r => r.income.self.salary + r.income.spouse.salary);
     const pension = sum(results, r => r.income.self.publicPension + r.income.spouse.publicPension + r.income.survivorPension);
     const returns = sum(results, r => r.cashflow.netReturn);
-    const { living, homes, education, taxes } = {
-        living: sum(results, r => r.expense.living + r.expense.selfSpecific + r.expense.spouseSpecific + r.expense.familySpecific),
-        homes: sum(results, r => r.expense.housing + r.expense.repayment),
-        education: sum(results, r => r.expense.education),
-        taxes: sum(results, r => r.expense.tax + r.expense.socialInsurance)
-    };
+    const living = sum(results, r => r.expense.living + fixedCosts(r));
+    const homes = sum(results, r => r.expense.housing + r.expense.repayment);
+    const education = sum(results, r => r.expense.education);
+    const taxes = sum(results, r => r.expense.tax + r.expense.socialInsurance);
     const incoming = [
         { label: '開始時の資産', value: first.assets.total - first.cashflow.assetChange },
         { label: '給与', value: salary },
@@ -47,10 +50,7 @@ export function explain(results: AnnualResult[]) {
     return { incoming: incoming.filter(i => i.value > 0.05), outgoing: outgoing.filter(i => i.value > 0.05), peak, last, retired };
 }
 
-export const shortageAge = (results: AnnualResult[]) => results.find(r => r.assets.available <= 0)?.age;
-
-const monthlyLiving = (step: ProjectData['livingCostSteps'][number]) =>
-    Object.values(step.breakdown).reduce((total, n) => total + (n ?? 0), 0);
+export const shortageAge = (results: AnnualResult[]) => firstShortage(results)?.age;
 
 export function reduceLiving(data: ProjectData, monthly: number): ProjectData {
     return {
@@ -59,7 +59,7 @@ export function reduceLiving(data: ProjectData, monthly: number): ProjectData {
             const ratio = total > 0 ? Math.max(0, total - monthly) / total : 1;
             const breakdown = { ...step.breakdown };
             for (const key of Object.keys(breakdown) as (keyof typeof breakdown)[]) {
-                breakdown[key] = Math.round((breakdown[key] ?? 0) * ratio * 10000) / 10000;
+                breakdown[key] = roundToYen((breakdown[key] ?? 0) * ratio);
             }
             return { ...step, breakdown };
         })
@@ -96,19 +96,19 @@ function candidates(data: ProjectData): Idea[] {
             apply: d => ({ ...d, incomes: d.incomes.map(i => i.id === row.id ? { ...i, endAge: row.endAge + WORK_LONGER_YEARS } : i) })
         });
     }
-    const claimAge = settings.policy?.publicPensionClaimAge ?? 65;
-    const adults = people.filter(p => p.relation === 'self' || p.relation === 'spouse');
-    if (settings.policy?.publicPensionAutoCalculationEnabled !== false && claimAge < 70
+    const claimAge = pensionClaimAge(settings);
+    const adults = people.filter(isCouple);
+    if (estimatesPension(data) && claimAge < 70
         && adults.every(p => settings.baseYear - p.birthYear < claimAge)) {
         ideas.push({
             id: 'pension', label: '年金の受け取りを70歳に遅らせる',
-            apply: d => ({ ...d, settings: { ...d.settings, policy: { ...d.settings.policy, publicPensionClaimAge: 70 } } })
+            apply: d => patchPolicy(d, { publicPensionClaimAge: 70 })
         });
     }
     if (housing.rentOnly && housing.rentalCost > 1) {
         ideas.push({
             id: 'rent', label: '家賃を月1万円下げる',
-            apply: d => ({ ...d, housing: { ...d.housing, rentalCost: Math.round((d.housing.rentalCost - 1) * 10000) / 10000 } })
+            apply: d => ({ ...d, housing: { ...d.housing, rentalCost: roundToYen(d.housing.rentalCost - 1) } })
         });
     }
     if (!housing.rentOnly && !housing.owned && housing.purchaseAge >= settings.startAge && housing.loanAmount > 500) {
@@ -147,16 +147,16 @@ export function stressTests(data: ProjectData) {
     const { rates } = settings;
     tests.push({
         id: 'prices', label: '物価が毎年1%多く上がり、収入は増えない',
-        plan: { ...data, settings: { ...settings, rates: {
+        plan: patchSettings(data, { rates: {
             ...rates, inflation: rates.inflation + 1, living: rates.living + 1, fixed: rates.fixed + 1, education: rates.education + 1, other: rates.other + 1
-        } } }
+        } })
     });
     if (data.incomes.some(row => row.category === 'salary' && row.amount > 0)) tests.push({
         id: 'salary', label: '給与が見込みより1割少ない',
         plan: { ...data, incomes: data.incomes.map(row => row.category === 'salary'
             ? { ...row, amount: row.amount * 0.9, peakAmount: row.peakAmount == null ? undefined : row.peakAmount * 0.9 } : row) }
     });
-    if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: { ...data, settings: { ...settings, endAge: 100 } } });
+    if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: patchSettings(data, { endAge: 100 }) });
     return tests.map(({ id, label, plan }) => {
         const changed = calculateSimulation(plan);
         const last = changed[changed.length - 1];

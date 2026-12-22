@@ -1,12 +1,13 @@
 import type { Person, ProjectData } from '../types';
-import { lumpSumTaxManYen } from '../rules/policyRules';
+import { DEFAULT_SERVICE_YEARS, lumpSumTaxManYen } from '../rules/policyRules';
 import tax from '../rules/tax.json';
 
 const { dc_after_retirement_years: AFTER, retirement_after_dc_years: BEFORE } = tax.retirement_income.overlap;
 
 // Extra tax caused by taking the DC balance at once, on top of the tax already due on retirement pay.
+// The returned function remembers the payout, so call it once per year in ascending order.
 export function dcLumpSumTax(data: ProjectData, self: Person) {
-    const service = data.settings.policy?.retirementYearsOfService ?? 30;
+    const service = data.settings.policy?.retirementYearsOfService ?? DEFAULT_SERVICE_YEARS;
     const retirementPay = (year: number) => data.incomes.reduce((sum, row) => {
         const age = year - self.birthYear;
         return row.personId === self.id && row.category === 'retirement' && age >= row.startAge && age <= row.endAge ? sum + row.amount : sum;

@@ -1,6 +1,7 @@
 import type { AnnualResult, Asset, Contribution, ProjectData } from '../types';
-import { idecoAnnualLimit } from '../rules/policyRules';
+import { idecoAnnualLimit } from '../rules/ideco';
 import rules from '../rules/investment.json';
+import { transferAge, withdrawalAge } from './settings';
 
 export function accountType(row: Contribution, asset: Asset): NonNullable<Contribution['account']> {
     if (asset.type === 'cash') return 'standard';
@@ -37,7 +38,8 @@ function snapshot(accounts: Balance[]): AnnualResult['assets'] {
 }
 
 export function createPortfolio(data: ProjectData) {
-    const { policy = {}, assetTransferAges, retirementWithdrawalStrategy: retirement } = data.settings;
+    const { settings } = data;
+    const { policy = {} } = settings;
     const accounts = data.assets.map(a => ({ ...a, amount: a.initialAmount, nisa: 0, cost: 0 }));
     const cash = accounts.filter(a => a.type === 'cash');
     if (!cash.length) throw new Error('収支を反映する現金口座を1件以上設定してください。');
@@ -48,12 +50,16 @@ export function createPortfolio(data: ProjectData) {
     let contributionYears = 0;
     const cashTotal = () => cash.reduce((sum, a) => sum + a.amount, 0);
 
+    // Whether the whole balance moves to cash at this age.
+    const transfers = (account: Balance, age: number) => account.type !== 'cash' && age >= transferAge(settings, account.type)
+        && !(account.type === 'investment' && age >= (withdrawalAge(settings) ?? Infinity));
+
     function grow() {
         let netReturn = 0, investmentTax = 0;
         for (const account of accounts) {
             const gain = Math.max(0, account.amount) * account.rate / 100;
             const taxable = account.type === 'investment' ? Math.max(0, (account.amount - account.nisa) * account.rate / 100) : 0;
-            const tax = taxable * (policy.investmentTaxRate ?? 0.20315);
+            const tax = taxable * (policy.investmentTaxRate ?? rules.taxable_account.rate);
             investmentTax += tax;
             netReturn += gain - tax;
             account.amount += gain - tax;
@@ -74,7 +80,7 @@ export function createPortfolio(data: ProjectData) {
             const kind = accountType(row, account);
             let amount = requested;
             if (kind === 'ideco') {
-                amount = isDead || age >= (assetTransferAges?.dc ?? 65) ? 0 : Math.min(requested, Math.max(0, dcLimit - ideco));
+                amount = isDead || age >= transferAge(settings, 'dc') ? 0 : Math.min(requested, Math.max(0, dcLimit - ideco));
                 ideco += amount;
                 unfundedContribution += requested - amount;
             } else if (kind === 'nisa') {
@@ -89,12 +95,10 @@ export function createPortfolio(data: ProjectData) {
             investment += amount;
         }
         if (ideco > 0) contributionYears++;
-        return { investment, ideco, unfundedContribution, taxableContribution };
+        // settle() moves this DC balance to cash later in the year. Its tax is due before that.
+        const dcPayout = accounts.reduce((sum, a) => sum + (a.type === 'dc' && transfers(a, age) ? Math.max(0, a.amount) : 0), 0);
+        return { investment, ideco, dcPayout, dcYears: contributionYears, unfundedContribution, taxableContribution };
     }
-
-    // The DC balance that settle() will move to cash in this year.
-    const dcDue = (age: number) => age < (assetTransferAges?.dc ?? 65) ? 0
-        : accounts.reduce((sum, a) => sum + (a.type === 'dc' ? Math.max(0, a.amount) : 0), 0);
 
     function settle(age: number, cashflow: number) {
         const financing = { assetLiquidation: 0, assetTransfer: 0, total: 0 };
@@ -103,11 +107,8 @@ export function createPortfolio(data: ProjectData) {
         for (const source of cash.slice(1)) {
             cash[0].amount += liquidate(source, -cash[0].amount).amount;
         }
-        const keepInvested = retirement?.enabled && age >= (retirement.startAge ?? 65);
         for (const source of accounts) {
-            if (source.type === 'cash') continue;
-            const transferAge = assetTransferAges?.[source.type] ?? 65;
-            if (age < transferAge || (source.type === 'investment' && keepInvested)) continue;
+            if (!transfers(source, age)) continue;
             const { amount, restored } = liquidate(source, source.amount);
             cash[0].amount += amount;
             used = Math.max(0, used - restored);
@@ -128,5 +129,5 @@ export function createPortfolio(data: ProjectData) {
         return { financing, assets, assetChange };
     }
 
-    return { grow, contribute, settle, cashTotal, dcDue, dcYears: () => contributionYears };
+    return { grow, contribute, settle, cashTotal };
 }

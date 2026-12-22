@@ -1,10 +1,11 @@
+import investment from '../../rules/investment.json';
 import type { PolicyContext } from '../../rules/policyRules';
-import type { RateCategory } from '../../types';
+import { patchPolicy, patchSettings } from '../../lib/planEdits';
+import { estimatesPension, isCouple } from '../../logic/coverage';
+import type { Person, RateCategory } from '../../types';
 import { Choice, EditorProps, Group, Numeric, Toggle, replaceRow } from './Fields';
-import { HEALTH_INSURANCE_REGION_OPTIONS } from './options';
-import { rateLabels } from './SpendingEditor';
+import { healthInsuranceRegions, rateLabels } from './options';
 
-const regions = Object.fromEntries(HEALTH_INSURANCE_REGION_OPTIONS.map(r => [r.value, r.label]));
 const deductions = {
     deductionSpouseYen: '配偶者控除（手動）', deductionMedicalYen: '医療費控除', deductionOtherYen: 'その他控除',
     lifeInsuranceGeneralPremiumYen: '一般生命保険料', lifeInsuranceMedicalPremiumYen: '介護医療保険料',
@@ -15,27 +16,28 @@ const deductions = {
 export function PolicyEditor({ data, update }: EditorProps) {
     const { settings } = data;
     const policy = settings.policy ?? {};
-    const set = (patch: Partial<PolicyContext>) => update(d => ({
-        ...d, settings: { ...settings, policy: { ...policy, ...patch } }
-    }));
+    const set = (patch: Partial<PolicyContext>) => update(d => patchPolicy(d, patch));
+    const auto = estimatesPension(data);
+    const editPerson = (person: Person, patch: Partial<Person>) =>
+        update(d => ({ ...d, people: replaceRow(d.people, person, patch) }));
     return <>
         <p className="hint">税・社会保険は常時試算します。年単位の概算で、地域・加入先や将来の制度変更で実額は変わります。</p>
         <Group title="公的年金">
-            <Toggle label="公的年金を自動計算" checked={policy.publicPensionAutoCalculationEnabled !== false}
+            <Toggle label="公的年金を自動計算" checked={auto}
                 onChange={publicPensionAutoCalculationEnabled => set({ publicPensionAutoCalculationEnabled })} />
-            {policy.publicPensionAutoCalculationEnabled !== false ? <>
+            {auto ? <>
                 <Numeric label="年金受給開始年齢" unit="歳" min={60} max={75} value={policy.publicPensionClaimAge}
                     onChange={publicPensionClaimAge => set({ publicPensionClaimAge })} />
                 <p className="hint">受給開始は60〜75歳。入力済みの給与期間から概算します。</p>
                 <p className="hint wide">開始前年までの実績を入力すると、過去分の推計に代えて使います。空欄の場合、給与履歴にない期間は被用者の加入月数に含みません。受給資格は加入10年で簡易判定します。</p>
-                {data.people.filter(p => ['self', 'spouse'].includes(p.relation)).map(p =>
+                {data.people.filter(isCouple).map(p =>
                     <div key={p.id} className="wide edit-grid">
                         <Numeric label={p.name + 'の加入月数'} unit="月" value={p.pastCoverageMonths} max={480} placeholder="自動"
-                            onClear={() => update(d => ({ ...d, people: replaceRow(d.people, p, { pastCoverageMonths: undefined }) }))}
-                            onChange={pastCoverageMonths => update(d => ({ ...d, people: replaceRow(d.people, p, { pastCoverageMonths }) }))} />
+                            onClear={() => editPerson(p, { pastCoverageMonths: undefined })}
+                            onChange={pastCoverageMonths => editPerson(p, { pastCoverageMonths })} />
                         <Numeric label={p.name + 'の厚生年金（年額）'} unit="万円" value={p.pastEmployeePension} placeholder="自動"
-                            onClear={() => update(d => ({ ...d, people: replaceRow(d.people, p, { pastEmployeePension: undefined }) }))}
-                            onChange={pastEmployeePension => update(d => ({ ...d, people: replaceRow(d.people, p, { pastEmployeePension }) }))} />
+                            onClear={() => editPerson(p, { pastEmployeePension: undefined })}
+                            onChange={pastEmployeePension => editPerson(p, { pastEmployeePension })} />
                     </div>)}
             </> : <p className="hint wide">「収入」で公的年金の年額と受給年齢を設定してください。</p>}
         </Group>
@@ -63,7 +65,7 @@ export function PolicyEditor({ data, update }: EditorProps) {
                     onChange={nationalPensionEndAge => set({ nationalPensionEndAge })} />
                 {!policy.autoNonEmployeeInsuranceEnabled && <p className="wide hint">国保の所得割や子ども分は世帯年額に含めてください。0円の項目は支出に含まれません。</p>}
             </> : <>
-                <Choice<string> label="健康保険料率地域" value={policy.healthInsuranceRegion ?? 'tokyo'} options={regions}
+                <Choice<string> label="健康保険料率地域" value={policy.healthInsuranceRegion ?? 'tokyo'} options={healthInsuranceRegions}
                     onChange={healthInsuranceRegion => set({ healthInsuranceRegion })} />
                 <Choice label="雇用保険の事業区分" value={policy.employmentInsuranceBusinessType ?? 'general'}
                     options={{ general: '一般', agriculture_forestry_fisheries_sake: '農林水産・清酒製造', construction: '建設' }}
@@ -90,7 +92,7 @@ export function PolicyEditor({ data, update }: EditorProps) {
             <Numeric label="均等割上乗せ" unit="円" value={policy.residentTaxPerCapitaExtraYen} onChange={residentTaxPerCapitaExtraYen => set({ residentTaxPerCapitaExtraYen })} />
         </Group>
         <Group title="投資・iDeCo" open={false}>
-            <Numeric label="運用益課税率" unit="%" value={+((policy.investmentTaxRate ?? 0.20315) * 100).toFixed(5)} onChange={v => set({ investmentTaxRate: v / 100 })} />
+            <Numeric label="運用益課税率" unit="%" value={+((policy.investmentTaxRate ?? investment.taxable_account.rate) * 100).toFixed(5)} onChange={v => set({ investmentTaxRate: v / 100 })} />
             <Numeric label="NISA生涯枠" unit="万円" value={policy.nisaLifetimeLimitManYen} onChange={nisaLifetimeLimitManYen => set({ nisaLifetimeLimitManYen })} />
             <Numeric label="NISA既使用枠" unit="万円" value={policy.nisaLifetimeUsedManYen} onChange={nisaLifetimeUsedManYen => set({ nisaLifetimeUsedManYen })} />
             <Numeric label="企業年金等の掛金月額" unit="円" value={policy.otherPensionMonthlyYen ?? 0} onChange={otherPensionMonthlyYen => set({ otherPensionMonthlyYen })} />
@@ -103,11 +105,9 @@ export function PolicyEditor({ data, update }: EditorProps) {
         <Group title="物価・支出の年間変化率" open={false}>
             {(Object.keys(rateLabels) as RateCategory[]).filter(k => k !== 'none').map(key =>
                 <Numeric key={key} label={rateLabels[key]} unit="%" min={-100} value={settings.rates[key]}
-                    onChange={value => update(d => ({ ...d, settings: { ...settings, rates: { ...settings.rates, [key]: value } } }))} />)}
+                    onChange={value => update(d => patchSettings(d, { rates: { ...d.settings.rates, [key]: value } }))} />)}
             <Toggle label="互換用の収入合計に移管額を含める" checked={!!settings.glipCompatibility?.includeTransfersInIncomeTotal}
-                onChange={includeTransfersInIncomeTotal => update(d => ({ ...d, settings: {
-                    ...settings, glipCompatibility: { includeTransfersInIncomeTotal }
-                } }))} />
+                onChange={includeTransfersInIncomeTotal => update(d => patchSettings(d, { glipCompatibility: { includeTransfersInIncomeTotal } }))} />
         </Group>
     </>;
 }

@@ -1,6 +1,7 @@
 import type { ProjectData } from '../types';
 import { withPolicyDefaults } from './policyDefaults';
 import { parseProject } from './projectSchema';
+import { fixedCostKind } from '../logic/expenses';
 import { accountType } from '../logic/portfolio';
 
 export function normalizeProjectData(input: unknown): ProjectData {
@@ -15,7 +16,7 @@ export function normalizeProjectData(input: unknown): ProjectData {
             retirementWithdrawalStrategy: { enabled: false, startAge: 65, ...settings.retirementWithdrawalStrategy }
         },
         personalFixedCosts: data.personalFixedCosts.map(row => ({
-            ...row, kind: row.kind ?? (row.name.includes('保険') ? 'insurance' : 'fixed')
+            ...row, kind: fixedCostKind(row)
         })),
         contributions: data.contributions.map(row => ({
             ...row, account: accountType(row, data.assets.find(asset => asset.id === row.assetId)!)

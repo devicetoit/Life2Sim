@@ -1,13 +1,13 @@
 import type { DeathSettings } from '../../types';
-import { initialData } from '../../store/initialData';
+import { defaultDeathSettings } from '../../lib/planDefaults';
+import { patchSettings } from '../../lib/planEdits';
 import { EditorProps, Group, Numeric } from './Fields';
 
 export function ScenarioEditor({ data, update }: EditorProps) {
     const { settings } = data;
-    const death = settings.deathSettings ?? initialData.settings.deathSettings!;
-    const patch = (change: Partial<DeathSettings>, deathAge = settings.deathAge) => update(d => ({
-        ...d, settings: { ...settings, deathAge, deathSettings: { ...death, ...change } }
-    }));
+    const death = settings.deathSettings ?? defaultDeathSettings;
+    const patch = (change: Partial<DeathSettings>, deathAge = settings.deathAge) => 
+        update(d => patchSettings(d, { deathAge, deathSettings: { ...death, ...change } }));
     return <Group title="もしもの試算" open={!!settings.deathAge}>
         <label className="field wide"><span>本人が亡くなる年齢</span>
             <select value={settings.deathAge || 0} onChange={e => patch({}, Number(e.target.value))}>

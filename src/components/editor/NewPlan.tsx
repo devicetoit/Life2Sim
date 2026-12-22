@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Plus, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { firstPlan, type AdultInput, type FirstPlanInput } from '../../lib/firstPlan';
 import { useStore } from '../../store';
 import { Modal } from '../Modal';
+import { Add, Choice, Toggle } from './Fields';
 
 interface EntryProps {
     name: string;
@@ -98,9 +99,7 @@ export function NewPlan({ close }: { close: () => void }) {
         <form onSubmit={submit}>
             <Part title="あなた"><Adult id="self" who="" sex="male" /></Part>
             <Part title="家族">
-                <label className="check-field">
-                    <input type="checkbox" checked={spouse} onChange={e => setSpouse(e.currentTarget.checked)} />配偶者がいる
-                </label>
+                <Toggle label="配偶者がいる" checked={spouse} onChange={setSpouse} />
                 {spouse && <Adult id="spouse" who="配偶者の" sex="female" />}
                 {children.map((id, i) => <div key={id} className="child-entry">
                     <Entry name={'child' + id} label={'第' + (i + 1) + '子の今年の年齢'} unit="歳" example="3" max={60} whole />
@@ -109,8 +108,7 @@ export function NewPlan({ close }: { close: () => void }) {
                 </div>)}
                 {children.length > 0 && <Select name="university" label="大学の想定"
                     options={{ 国公立: '国公立', 私立文系: '私立文系', 私立理系: '私立理系', なし: '進学費用を含めない' }} />}
-                {children.length < 10 && <button type="button" className="add-item"
-                    onClick={() => setChildren([...children, Math.max(0, ...children) + 1])}><Plus size={16} />子どもを追加</button>}
+                {children.length < 10 && <Add onClick={() => setChildren([...children, Math.max(0, ...children) + 1])}>子どもを追加</Add>}
             </Part>
             <Part title="お金">
                 <Entry name="cash" label="現在の預貯金" unit="万円" example="300" />
@@ -120,11 +118,7 @@ export function NewPlan({ close }: { close: () => void }) {
                 <Entry name="living" label="生活費（月額・住居費を除く）" unit="万円" example={spouse || children.length ? '25' : '15'} />
             </Part>
             <Part title="住まい">
-                <label className="field wide"><span>住まいの予定</span>
-                    <select value={home} onChange={e => setHome(e.currentTarget.value as HomeType)}>
-                        {(Object.keys(homes) as HomeType[]).map(key => <option key={key} value={key}>{homes[key]}</option>)}
-                    </select>
-                </label>
+                <div className="wide"><Choice label="住まいの予定" value={home} options={homes} onChange={setHome} /></div>
                 {home !== 'own' && <Entry key="rent" name="rent" label={home === 'buy' ? '購入までの家賃（月額）' : '家賃（月額）'} unit="万円" example="8" />}
                 {home === 'buy' && <>
                     <Entry name="purchaseAge" label="購入するあなたの年齢" unit="歳" example="40" max={100} whole />

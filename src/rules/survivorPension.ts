@@ -1,5 +1,6 @@
 import pension from './pension.json';
-import { pensionAmounts } from './policyRules';
+import { pensionAmounts } from './publicPension';
+import { inForce } from './schedule';
 
 const rules = pension.survivor;
 
@@ -72,7 +73,7 @@ export function survivorPension({ year, deathYear, childBirthYears, deceased, sp
     if (type === 'none' || (type === 'five_years' && year - startYear >= 5)) return 0;
     const widowAddition = spouse.female && age < 65 && startAge >= 40 && startAge < 65
         && (deceased.insured || deceased.employeeMonths >= 240)
-        ? (year >= 2026 ? rules.widow_addition['2026'] : rules.widow_addition['2025']) / 10000
+        ? inForce(rules.widow_addition, year).amount / 10000
             * (deathYear < rules.reform_year ? 1 : Math.max(0, rules.widow_addition_end - deathYear) / 26) : 0;
 
     if (type === 'reformed') {

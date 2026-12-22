@@ -1,6 +1,16 @@
-import type { Person, ProjectData } from '../types';
+import type { Income, Person, ProjectData } from '../types';
 import { dependentIncomeLimitYen } from '../rules/retireeInsurance';
+import { AGE_LIMITS, paysNationalPension } from '../rules/socialInsurance';
 import { salaryAt } from './salary';
+
+type Couple = Person & { relation: 'self' | 'spouse' };
+export const isCouple = (person?: Person): person is Couple => person?.relation === 'self' || person?.relation === 'spouse';
+
+// Registered public pensions of the couple are ignored while this is on.
+export const estimatesPension = (data: ProjectData) => data.settings.policy?.publicPensionAutoCalculationEnabled !== false;
+
+export const ignoresIncome = (data: ProjectData, row: Income) => row.category === 'public_pension'
+    && estimatesPension(data) && isCouple(data.people.find(p => p.id === row.personId));
 
 // Older files keep their manual premiums until the user turns the estimate on.
 export const estimatesCoverage = (data: ProjectData) => data.settings.policy?.autoNonEmployeeInsuranceEnabled === true;
@@ -31,20 +41,20 @@ export function pensionClass(data: ProjectData, person: Person, year: number): '
     const age = year - person.birthYear;
     const { policy } = data.settings;
     if (policy?.socialInsuranceModel === 'national') {
-        return age >= (policy.nationalPensionStartAge ?? 20) && age <= (policy.nationalPensionEndAge ?? 59) ? 'national' : 'none';
+        return paysNationalPension(age, policy) ? 'national' : 'none';
     }
-    if (isEmployee(data, person, year)) return age < 70 ? 'employee' : 'none';
-    if (age < 20 || age >= 60) return 'none';
+    if (isEmployee(data, person, year)) return age < AGE_LIMITS.employeePension ? 'employee' : 'none';
+    if (age < AGE_LIMITS.dependentSpouseFrom || age >= AGE_LIMITS.dependentSpouseUntil) return 'none';
     const partner = canDepend(data, person, year, salaryAt(data, person, year), dependentIncomeLimitYen(age));
-    return partner && year - partner.birthYear < 65 ? 'dependent' : 'national';
+    return partner && year - partner.birthYear < AGE_LIMITS.supporterUntil ? 'dependent' : 'national';
 }
 
 // income is the gross annual amount including pensions, in ten thousand yen.
 export function healthClass(data: ProjectData, person: Person, year: number, income: number): 'employee' | 'dependent' | 'national' | 'elderly' {
     const age = year - person.birthYear;
-    if (age >= 75) return 'elderly';
+    if (age >= AGE_LIMITS.elderlyMedical) return 'elderly';
     if (data.settings.policy?.socialInsuranceModel === 'national') return 'national';
     if (isEmployee(data, person, year)) return 'employee';
     const partner = canDepend(data, person, year, income, dependentIncomeLimitYen(age));
-    return partner && year - partner.birthYear < 75 ? 'dependent' : 'national';
+    return partner && year - partner.birthYear < AGE_LIMITS.elderlyMedical ? 'dependent' : 'national';
 }

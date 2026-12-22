@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CloudRain, Lightbulb, Scale } from 'lucide-react';
 import type { AnnualResult, ProjectData } from '../../types';
 import { explain, improvements, type Idea } from '../../lib/insights';
-import { formatInteger, formatSigned } from '../../lib/format';
+import { formatSigned, formatWholeMan as man } from '../../lib/format';
 
 interface Props {
     data: ProjectData;
@@ -10,8 +10,6 @@ interface Props {
     comparing: boolean;
     tryIdea: (idea: Idea) => void;
 }
-
-const man = (value: number) => formatInteger(value) + '万円';
 
 function Flow({ title, items, max }: { title: string; items: { label: string; value: number }[]; max: number }) {
     const total = items.reduce((sum, i) => sum + i.value, 0);
@@ -44,24 +42,18 @@ function Reasons({ results }: { results: AnnualResult[] }) {
     </section>;
 }
 
-export function Insights({ data, results, comparing, tryIdea }: Props) {
-    const [found, setFound] = useState<{ results: AnnualResult[] } & ReturnType<typeof improvements>>();
-    useEffect(() => {
-        // Wait for a pause in typing because every idea runs the whole projection.
-        const timer = setTimeout(() => setFound({ results, ...improvements(data, results) }), 300);
-        return () => clearTimeout(timer);
-    }, [data, results]);
-    const current = found?.results === results;
-    const lastAge = results[results.length - 1].age;
+type Found = ReturnType<typeof improvements>;
 
-    const effect = (shortage?: number) => {
-        if (found?.shortage == null) return '';
-        if (shortage == null) return '期間内の不足なし';
-        return shortage === found.shortage ? '不足は' + shortage + '歳のまま' : '不足は' + found.shortage + '歳→' + shortage + '歳' + (shortage < found.shortage ? '（早まる）' : '');
-    };
-    return <div className="insights">
-        <Reasons results={results} />
-        <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
+function effect(now?: number, next?: number) {
+    if (now == null) return '';
+    if (next == null) return '・期間内の不足なし';
+    return next === now ? '・不足は' + next + '歳のまま' : '・不足は' + now + '歳→' + next + '歳' + (next < now ? '（早まる）' : '');
+}
+
+function Ideas({ found, current, lastAge, comparing, tryIdea }: {
+    found?: Found; current: boolean; lastAge: number;
+} & Pick<Props, 'comparing' | 'tryIdea'>) {
+    return <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
         <h2 id="ideas-title"><Lightbulb size={18} />条件を変えるとどうなるか</h2>
         {!found ? <p className="hint">効果を計算しています…</p> : <>
             {found.shortage != null && <p className="notice">
@@ -71,21 +63,38 @@ export function Insights({ data, results, comparing, tryIdea }: Props) {
             </p>}
             {found.ideas.length ? <ul className="ideas">{found.ideas.map(idea => <li key={idea.id}>
                 <span><strong>{idea.label}</strong>
-                    <small>{lastAge}歳の資産 {formatSigned(idea.gain)}万円{effect(idea.shortage) && '・' + effect(idea.shortage)}</small></span>
+                    <small>{lastAge}歳の資産 {formatSigned(idea.gain)}万円{effect(found.shortage, idea.shortage)}</small></span>
                 <button disabled={!current} aria-label={idea.label + 'を試す'} onClick={() => tryIdea(idea)}>試す</button>
             </li>)}</ul> : <p className="hint">この条件で試せる見直し案はありません。</p>}
             <p className="hint">1つずつ変えた場合の差で、効果の大きい順です。{comparing
                 ? '「試す」を押すと今の条件に重ねて反映します。' : '「試す」を押すと変更前との比較が始まり、「元に戻す」で戻せます。'}</p>
         </>}
-        </section>
-        {found && <section className="insight risks" aria-labelledby="risks-title" aria-busy={!current}>
-            <h2 id="risks-title"><CloudRain size={18} />見込みが外れた場合</h2>
-            <ul className="ideas">{found.risks.map(risk => <li key={risk.id}>
-                <span><strong>{risk.label}</strong>
-                    <small>{risk.age}歳の資産 <b className={risk.total < 0 ? 'negative' : ''}>{man(risk.total)}</b></small></span>
-                <em className={risk.shortage == null ? '' : 'negative'}>{risk.shortage == null ? '不足なし' : risk.shortage + '歳で不足'}</em>
-            </li>)}</ul>
-            <p className="hint">1つずつ起きた場合の目安です。今の条件では{found.shortage == null ? '期間内の不足はありません' : found.shortage + '歳で不足します'}。</p>
-        </section>}
+    </section>;
+}
+
+function Risks({ found, current }: { found: Found; current: boolean }) {
+    return <section className="insight risks" aria-labelledby="risks-title" aria-busy={!current}>
+        <h2 id="risks-title"><CloudRain size={18} />見込みが外れた場合</h2>
+        <ul className="ideas">{found.risks.map(risk => <li key={risk.id}>
+            <span><strong>{risk.label}</strong>
+                <small>{risk.age}歳の資産 <b className={risk.total < 0 ? 'negative' : ''}>{man(risk.total)}</b></small></span>
+            <em className={risk.shortage == null ? '' : 'negative'}>{risk.shortage == null ? '不足なし' : risk.shortage + '歳で不足'}</em>
+        </li>)}</ul>
+        <p className="hint">1つずつ起きた場合の目安です。今の条件では{found.shortage == null ? '期間内の不足はありません' : found.shortage + '歳で不足します'}。</p>
+    </section>;
+}
+
+export function Insights({ data, results, comparing, tryIdea }: Props) {
+    const [found, setFound] = useState<{ results: AnnualResult[] } & Found>();
+    useEffect(() => {
+        // Wait for a pause in typing because every idea runs the whole projection.
+        const timer = setTimeout(() => setFound({ results, ...improvements(data, results) }), 300);
+        return () => clearTimeout(timer);
+    }, [data, results]);
+    const current = found?.results === results;
+    return <div className="insights">
+        <Reasons results={results} />
+        <Ideas found={found} current={current} lastAge={results[results.length - 1].age} comparing={comparing} tryIdea={tryIdea} />
+        {found && <Risks found={found} current={current} />}
     </div>;
 }

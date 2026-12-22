@@ -1,6 +1,15 @@
 import type { ProjectData } from '../types';
-import { parseFile, STORAGE_KEY } from '../store';
 import { normalizeProjectData } from './projectDataNormalizer';
+
+const STORAGE_KEY = 'life-plan-storage-v1.10';
+
+export function parseFile(json: string): unknown {
+    try {
+        return JSON.parse(json.trim());
+    } catch {
+        throw new Error('JSONの形式が正しくありません。Life2Simで保存したファイルを選んでください。');
+    }
+}
 
 export const deviceHasPlan = () => localStorage.getItem(STORAGE_KEY) !== null;
 

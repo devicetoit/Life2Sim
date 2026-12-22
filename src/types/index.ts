@@ -81,11 +81,6 @@ export interface LivingCostStep {
     breakdown: LivingCostBreakdown;
 }
 
-export interface EducationTemplate {
-    name: string;
-    yearlyCosts: { age: number; amount: number }[]; // 子どもの年齢: 金額(万円)
-}
-
 export interface EducationStage {
     id: string;
     name: string;

@@ -1,8 +1,13 @@
 import { Pencil } from 'lucide-react';
 import type { AnnualResult, ProjectData } from '../../types';
-import type { Section } from '../editor/DataEditor';
-import { formatAmount } from '../../lib/format';
-import { educationTemplates } from '../../logic/education';
+import type { Section } from '../../lib/sections';
+import { formatMan } from '../../lib/format';
+import { fixedCosts } from '../../lib/projection';
+import { estimatesPension, ignoresIncome } from '../../logic/coverage';
+import { educationTotal } from '../../logic/education';
+import { monthlyLiving } from '../../logic/expenses';
+import { pensionClaimAge, transferAge, withdrawalAge } from '../../logic/settings';
+import { claimsMortgageCredit } from '../../rules/housing';
 
 interface Props {
     data: ProjectData;
@@ -27,20 +32,18 @@ const MAX_ROWS = 6;
 const num = (value: number) => value.toLocaleString('ja-JP');
 const man = (value: number) => num(value) + '万円';
 const ages = (start?: number, end?: number) => (start ?? '') + '〜' + (end ?? '') + '歳';
-const sum = (values: number[]) => values.reduce((total, n) => total + n, 0);
 
-function incomeRows({ incomes, people, settings }: ProjectData): Row[] {
-    const automatic = settings.policy?.publicPensionAutoCalculationEnabled !== false;
+function incomeRows(data: ProjectData): Row[] {
+    const { incomes, people } = data;
     const rows = incomes.flatMap(row => {
         const person = people.find(p => p.id === row.personId);
-        // Registered public pensions are ignored for the couple while automatic calculation is on.
-        if (automatic && row.category === 'public_pension' && (person?.relation === 'self' || person?.relation === 'spouse')) return [];
+        if (ignoresIncome(data, row)) return [];
         const peak = row.peakAmount != null && row.peakAge != null;
         const change = peak ? '→' + man(row.peakAmount!) + '（' + row.peakAge + '歳）' : '';
         const growth = !peak && row.annualGrowthRate ? ' 年' + num(row.annualGrowthRate * 100) + '%' : '';
         return [{ label: (person?.name ?? '') + ' ' + row.name, value: man(row.amount) + change + growth + ' ' + ages(row.startAge, row.endAge) }];
     });
-    return automatic ? [...rows, { label: '公的年金', value: '自動計算' }] : rows;
+    return estimatesPension(data) ? [...rows, { label: '公的年金', value: '自動計算' }] : rows;
 }
 
 function housingRows({ housing: h }: ProjectData): Row[] {
@@ -53,7 +56,7 @@ function housingRows({ housing: h }: ProjectData): Row[] {
     ];
     if (h.loanAmount > 0) rows.push(
         { label: '返済', value: h.loanTerm + '年 ' + (h.interestPeriods.length ? '段階金利' : num(h.interestRate) + '%') },
-        { label: '住宅ローン減税', value: h.mortgageTaxCreditEnabled !== false && h.loanTerm >= 10 ? '試算に含む' : '含まない' }
+        { label: '住宅ローン減税', value: claimsMortgageCredit(h) ? '試算に含む' : '含まない' }
     );
     return [...rows, { label: '維持費', value: '年 ' + man(h.maintenanceCost) }];
 }
@@ -61,11 +64,7 @@ function housingRows({ housing: h }: ProjectData): Row[] {
 function educationRows({ people, educationPlans }: ProjectData): Row[] {
     return people.filter(p => p.relation === 'child').map(child => {
         const plan = educationPlans.find(p => p.childId === child.id);
-        if (!plan) return { label: child.name, value: '未設定' };
-        const template = educationTemplates[plan.templateName ?? 'default'] ?? educationTemplates.default;
-        const total = plan.stages?.length ? sum(plan.stages.map(s => s.totalAmount ?? 0))
-            : plan.totalAmountOverride ?? sum(template.yearlyCosts.map(c => c.amount));
-        return { label: child.name, value: '累計 ' + man(total) };
+        return { label: child.name, value: plan ? '累計 ' + man(educationTotal(plan)) : '未設定' };
     });
 }
 
@@ -79,24 +78,25 @@ function eventRows({ events, settings }: ProjectData): Row[] {
 }
 
 function assetRows({ assets, contributions, settings }: ProjectData): Row[] {
-    const strategy = settings.retirementWithdrawalStrategy;
+    const withdrawal = withdrawalAge(settings);
     const rows = [
         ...assets.map(a => ({ label: a.name, value: man(a.initialAmount) + ' 年利' + num(a.rate) + '%' })),
         ...contributions.map(c => ({ label: c.name,
             value: (c.frequency === 'monthly' ? '月 ' : '年 ') + man(c.amount) + ' ' + ages(c.startAge, c.endAge) }))
     ];
     if (!assets.some(a => a.type === 'investment')) return rows;
-    const transfer = strategy?.enabled ? { label: '投資の取り崩し', value: (strategy.startAge ?? 65) + '歳から不足分だけ' }
-        : { label: '投資の現金化', value: (settings.assetTransferAges?.investment ?? 65) + '歳で一括' };
+    const transfer = withdrawal != null ? { label: '投資の取り崩し', value: withdrawal + '歳から不足分だけ' }
+        : { label: '投資の現金化', value: transferAge(settings, 'investment') + '歳で一括' };
     return [transfer, ...rows];
 }
 
-function policyRows({ settings }: ProjectData): Row[] {
+function policyRows(data: ProjectData): Row[] {
+    const { settings } = data;
     const p = settings.policy ?? {};
     const rows = [
         { label: '社会保険', value: p.socialInsuranceModel === 'national' ? '国保・国民年金' : '会社員など' },
-        { label: '公的年金', value: p.publicPensionAutoCalculationEnabled !== false
-            ? '自動計算 ' + (p.publicPensionClaimAge ?? 65) + '歳から' : '手入力' },
+        { label: '公的年金', value: estimatesPension(data)
+            ? '自動計算 ' + pensionClaimAge(settings) + '歳から' : '手入力' },
         { label: '退職後などの保険料', value: p.autoNonEmployeeInsuranceEnabled ? '自動計算'
             : '65歳以降 1人 年 ' + man((p.retirementInsuranceAnnualYen ?? 0) / 10000) },
         { label: '生活費 / 物価の上昇', value: '年 ' + num(settings.rates.living) + '% / ' + num(settings.rates.inflation) + '%' }
@@ -108,28 +108,26 @@ function policyRows({ settings }: ProjectData): Row[] {
 function overviewCards(data: ProjectData, r: AnnualResult): Card[] {
     const { settings, people, personalFixedCosts: fixed } = data;
     const { expense } = r;
-    const yen = (value: number) => formatAmount(value) + '万円';
     const steps = [...data.livingCostSteps].sort((a, b) => a.startAge - b.startAge).map(step => ({
-        label: step.startAge + '歳から', value: '月 ' + man(sum(Object.values(step.breakdown).map(n => n ?? 0)))
+        label: step.startAge + '歳から', value: '月 ' + man(monthlyLiving(step))
     }));
     return [
         { section: 'household', title: '家族・期間', rows: [
             { label: '試算期間', value: ages(settings.startAge, settings.endAge) },
             ...people.map(p => ({ label: p.name, value: p.birthYear + '年生まれ' }))
         ] },
-        { section: 'income', title: '収入', rows: incomeRows(data), year: { label: '経常収入', value: yen(r.cashflow.recurringIncome) } },
+        { section: 'income', title: '収入', rows: incomeRows(data), year: { label: '経常収入', value: formatMan(r.cashflow.recurringIncome) } },
         { section: 'living', title: '生活費', rows: fixed.length ? [{ label: '固定費・保険', value: fixed.length + '件' }, ...steps] : steps,
-            empty: '生活費は未設定です', year: { label: '生活費・固定費・保険料', value: yen(expense.living + expense.selfSpecific
-                + expense.spouseSpecific + expense.familySpecific + expense.insurance) } },
+            empty: '生活費は未設定です', year: { label: '生活費・固定費・保険料', value: formatMan(expense.living + fixedCosts(r) + expense.insurance) } },
         { section: 'housing', title: '住まい', rows: housingRows(data),
-            year: { label: '住居費・返済', value: yen(expense.housing + expense.repayment) } },
+            year: { label: '住居費・返済', value: formatMan(expense.housing + expense.repayment) } },
         { section: 'education', title: '教育費', rows: educationRows(data), empty: '子どもの登録はありません',
-            year: { label: '教育費', value: yen(expense.education) } },
+            year: { label: '教育費', value: formatMan(expense.education) } },
         { section: 'events', title: 'イベント', rows: eventRows(data), empty: '予定しているイベントはありません',
-            year: { label: '予定・臨時支出', value: yen(expense.futurePlan + r.irregularExpense) } },
-        { section: 'assets', title: '資産・積立', rows: assetRows(data), year: { label: '年末資産', value: yen(r.assets.total) } },
+            year: { label: '予定・臨時支出', value: formatMan(expense.futurePlan + r.irregularExpense) } },
+        { section: 'assets', title: '資産・積立', rows: assetRows(data), year: { label: '年末資産', value: formatMan(r.assets.total) } },
         { section: 'policy', title: '税・年金', rows: policyRows(data),
-            year: { label: '税・社会保険料', value: yen(expense.tax + expense.socialInsurance) } }
+            year: { label: '税・社会保険料', value: formatMan(expense.tax + expense.socialInsurance) } }
     ];
 }
 

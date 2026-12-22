@@ -1,7 +1,7 @@
 import type { Person, ProjectData } from '../types';
-import { cloneDefaultEducationStages, getEducationStagePresetTotal } from '../components/editor/options';
+import { defaultStages } from '../rules/education';
 import { pensionFromSalary } from '../logic/pension';
-import { homeBudget, starterPlan } from './planEdits';
+import { homeBudget, patchPolicy, starterPlan } from './planEdits';
 
 export interface AdultInput {
     age: number;
@@ -41,16 +41,14 @@ function pastPension(data: ProjectData, { age, salary, careerStartAge }: AdultIn
 }
 
 function educationStages(university: FirstPlanInput['university']) {
-    const stages = cloneDefaultEducationStages();
-    if (university === 'なし') return stages.filter(s => !s.id.startsWith('university'));
-    return stages.map(s => s.id === 'university'
-        ? { ...s, category: university, totalAmount: getEducationStagePresetTotal(s.id, university) } : s);
+    return university === 'なし' ? defaultStages().filter(s => !s.id.startsWith('university')) : defaultStages(university);
 }
 
 export function firstPlan(input: FirstPlanInput): ProjectData {
     const { year, self, spouse, childAges, home } = input;
     const data = starterPlan(self.age, self.salary, input.cash, input.living, home.type === 'own' ? 0 : home.rent, year);
-    data.incomes = data.incomes.map(row => ({ ...row, endAge: Math.max(self.age, self.lastWorkAge) }));
+    const lastWorkAge = Math.max(self.age, self.lastWorkAge);
+    data.incomes = data.incomes.map(row => ({ ...row, endAge: lastWorkAge }));
     data.people = [{ ...data.people[0], sex: self.sex, ...pastPension(data, self) }];
     if (spouse) {
         data.people.push({ id: 'spouse', name: '配偶者', relation: 'spouse', birthYear: year - spouse.age, sex: spouse.sex, ...pastPension(data, spouse) });
@@ -65,7 +63,6 @@ export function firstPlan(input: FirstPlanInput): ProjectData {
     if (input.investment > 0 || input.monthlyInvestment > 0) {
         data.assets.push({ id: 'investment', name: '投資', type: 'investment', term: 'medium', initialAmount: input.investment, rate: 3 });
     }
-    const lastWorkAge = Math.max(self.age, self.lastWorkAge);
     if (input.monthlyInvestment > 0) {
         data.contributions.push({ id: 'saving', name: 'NISA積立', assetId: 'investment', account: 'nisa',
             amount: input.monthlyInvestment, frequency: 'monthly', startAge: self.age, endAge: lastWorkAge });
@@ -73,7 +70,7 @@ export function firstPlan(input: FirstPlanInput): ProjectData {
     if (input.retirementPay > 0) {
         data.incomes.push({ id: 'retirement', personId: data.people[0].id, name: '退職金', category: 'retirement',
             amount: input.retirementPay, startAge: lastWorkAge, endAge: lastWorkAge });
-        data.settings.policy = { ...data.settings.policy, retirementYearsOfService: Math.max(1, lastWorkAge - self.careerStartAge + 1) };
+        data.settings = patchPolicy(data, { retirementYearsOfService: Math.max(1, lastWorkAge - self.careerStartAge + 1) }).settings;
     }
     if (home.type !== 'rent') {
         const owned = home.type === 'own';

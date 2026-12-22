@@ -1,4 +1,6 @@
 import rules from './retiree_insurance.json';
+import { AGE_LIMITS } from './socialInsurance';
+import { inForce } from './schedule';
 
 interface Part { rate: number; per_person: number; cap: number }
 
@@ -9,8 +11,13 @@ export interface InsuredPerson {
     earner: boolean;
 }
 
-export const nationalPensionYen = (year: number) =>
-    12 * (year >= 2026 ? rules.national_pension_monthly['2026'] : rules.national_pension_monthly['2025']);
+export const nationalPensionYen = (year: number) => 12 * inForce(rules.national_pension_monthly, year).amount;
+
+// Earners raise the income levels for reduced premiums. Amounts are gross, in ten thousand yen.
+export const isEarner = (salary: number, publicPension: number, age: number) => {
+    const { salary_over, pension_over, pension_over_65 } = rules.earner;
+    return salary > salary_over / 10000 || publicPension > (age >= 65 ? pension_over_65 : pension_over) / 10000;
+};
 
 export const dependentIncomeLimitYen = (age: number) =>
     age >= 60 ? rules.dependent_income_limit.age_60_and_over : rules.dependent_income_limit.standard;
@@ -31,7 +38,7 @@ export function flatShare(household: InsuredPerson[], insuredCount: number, lowe
 // members are the insured adults; household also includes a head insured elsewhere.
 export function nationalHealthPremiumYen(members: InsuredPerson[], childAges: number[], household: InsuredPerson[]) {
     if (!members.length) return 0;
-    const moved = household.filter(p => !members.includes(p) && p.age >= 75).length;
+    const moved = household.filter(p => !members.includes(p) && p.age >= AGE_LIMITS.elderlyMedical).length;
     const share = flatShare(household, members.length + childAges.length + moved);
     const part = ({ rate, per_person, cap }: Part, people: InsuredPerson[], children: number) => Math.min(cap,
         people.reduce((sum, p) => sum + levyBase(p) * rate, 0) + per_person * share * (people.length + children));
@@ -39,7 +46,7 @@ export function nationalHealthPremiumYen(members: InsuredPerson[], childAges: nu
     const children = childAges.reduce((sum, age) => sum + (age <= 6 ? 0.5 : 1), 0);
     const { medical, support, care, child_support } = rules.health;
     return part(medical, members, children) + part(support, members, children)
-        + part(care, members.filter(p => p.age >= 40 && p.age < 65), 0)
+        + part(care, members.filter(p => p.age >= AGE_LIMITS.careFrom && p.age < AGE_LIMITS.careUntil), 0)
         + part(child_support, members, childAges.filter(age => age > 18).length);
 }
 

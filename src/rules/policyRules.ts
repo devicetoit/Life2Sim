@@ -1,12 +1,11 @@
 import type { SimulationSettings } from '../types';
 import tax from './tax.json';
-import pension from './pension.json';
-import investment from './investment.json';
 import { socialPremiumYen } from './socialInsurance';
 
 export type PolicyContext = NonNullable<SimulationSettings['policy']>;
-export type IdecoCategory = NonNullable<PolicyContext['idecoCategory']>;
 const YEN = 10000;
+const PER_CAPITA_YEN = tax.resident_tax.per_capita_yen_default + tax.resident_tax.forest_environment_tax_yen_default;
+export const DEFAULT_SERVICE_YEARS = 30;
 const reformFor = (year: number) => tax.income_tax.reforms.filter(row => row.from <= year).at(-1);
 export const dependentLimit = (year: number) => (reformFor(year)?.dependent ?? 480000) / YEN;
 
@@ -116,7 +115,6 @@ interface TaxInput extends IncomeInput {
     annualRetirementIncomeManYen?: number;
     additionalDeductionYen?: number;
     residentDeductionYen?: number;
-    retirementYearsOfService?: number;
     mortgageTaxCredit?: MortgageCredit;
     primary?: boolean;
     context?: PolicyContext;
@@ -137,7 +135,7 @@ export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
     const surtax = surtaxRate(year);
     const national = nationalTax(taxable);
     const exempt = income <= residentExemptionYen(input.residentDependents ?? 0);
-    const perCapita = exempt ? 0 : (context.residentTaxPerCapitaYen ?? 5000) + (context.residentTaxPerCapitaExtraYen ?? 0);
+    const perCapita = exempt ? 0 : (context.residentTaxPerCapitaYen ?? PER_CAPITA_YEN) + (context.residentTaxPerCapitaExtraYen ?? 0);
     const local = exempt ? 0 : taxableBase(true) * tax.resident_tax.standard_income_levy_rate;
     const mortgage = credit && income <= 20000000
         ? Math.min(credit.yearEndLoanBalanceManYen, credit.maxLoanBalanceManYen ?? 0) * YEN * (credit.creditRatePercent ?? 0) / 100 : 0;
@@ -150,39 +148,9 @@ export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
     const basicRelief = Math.min(local, donation * 0.1);
     const relief = Math.min(donation, afterMortgage, incomeRelief + basicRelief + local * 0.2);
     const retirement = retirementTax((input.annualRetirementIncomeManYen ?? 0) * YEN,
-        input.retirementYearsOfService ?? context.retirementYearsOfService ?? 30, surtax);
+        context.retirementYearsOfService ?? DEFAULT_SERVICE_YEARS, surtax);
     return {
         annualTaxManYen: (afterMortgage - relief + retirement + perCapita) / YEN,
         annualSocialInsuranceManYen: social / YEN
     };
-}
-
-export const pensionAmounts = (year: number) => pension.annual_amounts[year >= 2026 ? 1 : 0];
-export const getOldAgeBasicPensionAnnualManYen = (year = 2025) => pensionAmounts(year).basic / YEN;
-
-export function getPensionClaimAdjustmentFactor(claimAge: number) {
-    const monthDiff = (claimAge - pension.old_age_basic_pension.default_claim_age) * 12;
-    const early = pension.early_claim_adjustment;
-    const late = pension.deferred_claim_adjustment;
-    return monthDiff < 0 ? 1 - Math.min(-monthDiff * early.monthly_rate, early.max_reduction)
-        : 1 + Math.min(monthDiff * late.monthly_rate, late.max_increase);
-}
-
-export function estimateBasicPensionAnnualManYen(input: { year?: number; claimAge: number; coverageMonths: number }) {
-    return getOldAgeBasicPensionAnnualManYen(input.year) * getPensionClaimAdjustmentFactor(input.claimAge)
-        * Math.min(480, Math.max(0, input.coverageMonths)) / 480;
-}
-
-export function idecoAnnualLimit(year: number, context: PolicyContext, age = 35) {
-    const { monthly_caps_by_category: caps, reform, combined_company_pension_cap: combined } = investment.ideco;
-    const category = context.idecoCategory ?? 'company_employee_no_corporate_pension';
-    const other = context.otherPensionMonthlyYen ?? 0;
-    const shared = category === 'company_employee_with_corporate_pension' || category === 'public_servant';
-    if (age >= reform.age_limit) return 0;
-    const old = age >= investment.ideco.age_limit ? 0 : shared ? Math.min(caps[category], Math.max(0, combined - other)) : caps[category];
-    const next = category === 'dependent_spouse' ? caps[category]
-        : Math.max(0, (category === 'self_employed' ? reform.self_employed : reform.employee_combined) - other);
-    const [changeYear, changeMonth] = reform.effective_from.split('-').map(Number);
-    const months = year < changeYear ? 0 : year === changeYear ? 13 - changeMonth : 12;
-    return (old * (12 - months) + next * months) / YEN;
 }

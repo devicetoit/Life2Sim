@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, CircleDollarSign, FolderOpen, GraduationCap, House,
-    Maximize2, PiggyBank, Receipt, SlidersHorizontal, Users, Wallet, X } from 'lucide-react';
+    Maximize2, PiggyBank, Receipt, SlidersHorizontal, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useStore } from '../../store';
-import { formatInteger } from '../../lib/format';
+import { formatWholeMan } from '../../lib/format';
+import type { Section } from '../../lib/sections';
 import type { CloudPlan } from '../../lib/useCloudPlan';
-import { HouseholdEditor, IncomeEditor } from './HouseholdEditor';
-import { SpendingEditor, EventsEditor } from './SpendingEditor';
+import type { EditorProps } from './Fields';
+import { HouseholdEditor } from './HouseholdEditor';
+import { IncomeEditor } from './IncomeEditor';
+import { SpendingEditor } from './SpendingEditor';
+import { EventsEditor } from './EventsEditor';
 import { HousingEditor } from './HousingEditor';
 import { AssetsEditor } from './AssetsEditor';
 import { EducationEditor } from './EducationEditor';
@@ -13,7 +17,7 @@ import { PolicyEditor } from './PolicyEditor';
 import { ScenarioEditor } from './ScenarioEditor';
 import { StoragePanel } from './StoragePanel';
 
-const sections = {
+const sections: Record<Section, { label: string; icon: LucideIcon; component: ((props: EditorProps) => ReactNode) | null }> = {
     household: { label: '家族・期間', icon: Users, component: HouseholdEditor },
     income: { label: '収入', icon: Wallet, component: IncomeEditor },
     living: { label: '生活費', icon: Receipt, component: SpendingEditor },
@@ -24,7 +28,6 @@ const sections = {
     policy: { label: '税・年金', icon: CircleDollarSign, component: PolicyEditor },
     storage: { label: '保存・読込', icon: FolderOpen, component: null }
 };
-export type Section = keyof typeof sections;
 const keys = Object.keys(sections) as Section[];
 
 interface EditorPanelProps {
@@ -70,7 +73,7 @@ export default function DataEditor({ section, select, toggle, expanded, cloud, y
             </div>
         </div>
         {expanded && <div className="editor-footer">
-            <span>{last ? last.age + '歳の資産 ' + formatInteger(last.assets.total) + '万円' : '入力を確認してください'}</span>
+            <span>{last ? last.age + '歳の資産 ' + formatWholeMan(last.assets.total) : '入力を確認してください'}</span>
             <button className="primary" onClick={toggle}>結果を見る</button>
         </div>}
     </div>;

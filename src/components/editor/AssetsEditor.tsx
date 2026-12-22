@@ -1,14 +1,19 @@
-import { newId, updateAsset } from '../../lib/planEdits';
-import { formatAmount } from '../../lib/format';
+import { newId, patchPolicy, patchSettings, updateAsset } from '../../lib/planEdits';
+import { formatMan } from '../../lib/format';
 import type { Asset, Contribution } from '../../types';
 import { accountType } from '../../logic/portfolio';
+import { transferAge, withdrawalAge } from '../../logic/settings';
 import { Add, Choice, EditorProps, Group, Numeric, TextField, Toggle, replaceRow } from './Fields';
 
 export function AssetsEditor({ data, update }: EditorProps) {
     const { assets, settings } = data;
     const cashCount = assets.filter(asset => asset.type === 'cash').length;
     const strategy = settings.retirementWithdrawalStrategy;
-    const transfer = settings.assetTransferAges;
+    const startAge = withdrawalAge(settings);
+    const setTransfer = (patch: typeof settings.assetTransferAges) => update(d =>
+        patchSettings(d, { assetTransferAges: { ...d.settings.assetTransferAges, ...patch } }));
+    const setStrategy = (patch: typeof strategy) => update(d =>
+        patchSettings(d, { retirementWithdrawalStrategy: { ...d.settings.retirementWithdrawalStrategy, ...patch } }));
     return <>
         <p className="hint">最初の現金口座に毎年の収支を反映します。資金不足時はほかの現金、投資の順に取り崩します。DCは移管まで使えません。</p>
         {assets.map(asset => {
@@ -20,7 +25,7 @@ export function AssetsEditor({ data, update }: EditorProps) {
                     update(d => updateAsset(d, asset.id));
                 }
             };
-            return <Group key={asset.id} title={asset.name + ' ' + formatAmount(asset.initialAmount) + '万円'}
+            return <Group key={asset.id} title={asset.name + ' ' + formatMan(asset.initialAmount)}
                 onRemove={lastCash ? undefined : remove}>
                 <TextField label="資産名" value={asset.name} onChange={name => edit({ name })} />
                 <Choice label="運用タイプ" value={asset.type} disabled={lastCash}
@@ -43,7 +48,7 @@ export function AssetsEditor({ data, update }: EditorProps) {
             const edit = (patch: Partial<Contribution>) => update(d => ({
                 ...d, contributions: replaceRow(d.contributions, row, patch)
             }));
-            return <Group key={row.id} title={row.name + ' ' + (row.frequency === 'monthly' ? '月' : '年') + formatAmount(row.amount) + '万円'}
+            return <Group key={row.id} title={row.name + ' ' + (row.frequency === 'monthly' ? '月' : '年') + formatMan(row.amount)}
                 onRemove={() => update(d => ({ ...d, contributions: d.contributions.filter(c => c !== row) }))}>
                 <TextField label="積立名" value={row.name} onChange={name => edit({ name })} />
                 <Choice<string> label="対象資産" value={row.assetId} options={Object.fromEntries(assets.map(a => [a.id, a.name]))}
@@ -64,22 +69,16 @@ export function AssetsEditor({ data, update }: EditorProps) {
             endAge: Math.max(settings.startAge, 60)
         }] }))}>積立を追加</Add>
         <Group title="現金への移管と取り崩し">
-            <Numeric label="投資移管年齢" value={transfer?.investment ?? 65} unit="歳" onChange={investment =>
-                update(d => ({ ...d, settings: { ...settings, assetTransferAges: { ...transfer, investment } } }))} />
-            <Numeric label="DC移管年齢" value={transfer?.dc ?? 65} unit="歳" onChange={dc =>
-                update(d => ({ ...d, settings: { ...settings, assetTransferAges: { ...transfer, dc } } }))} />
+            <Numeric label="投資移管年齢" value={transferAge(settings, 'investment')} unit="歳" onChange={investment => setTransfer({ investment })} />
+            <Numeric label="DC移管年齢" value={transferAge(settings, 'dc')} unit="歳" onChange={dc => setTransfer({ dc })} />
             {assets.some(a => a.type === 'dc') && <>
-                <Numeric label="DCのこれまでの加入年数" value={settings.policy?.dcPastYears} unit="年" max={60} onChange={dcPastYears =>
-                    update(d => ({ ...d, settings: { ...d.settings, policy: { ...d.settings.policy, dcPastYears } } }))} />
+                <Numeric label="DCのこれまでの加入年数" value={settings.policy?.dcPastYears} unit="年" max={60}
+                    onChange={dcPastYears => update(d => patchPolicy(d, { dcPastYears }))} />
                 <p className="hint">移管時に一時金として受け取り、退職所得として税金を引きます。加入年数が長いほど税金が減ります。</p>
             </>}
-            <Toggle label="投資を一括移管せず、不足分だけ取り崩す" checked={!!strategy?.enabled}
-                onChange={enabled => update(d => ({ ...d, settings: { ...settings,
-                    retirementWithdrawalStrategy: { ...strategy, enabled } } }))} />
-            {strategy?.enabled && <>
-                <Numeric label="取り崩し開始年齢" value={strategy.startAge ?? 65} unit="歳"
-                    onChange={startAge => update(d => ({ ...d, settings: { ...settings,
-                        retirementWithdrawalStrategy: { ...strategy, startAge } } }))} />
+            <Toggle label="投資を一括移管せず、不足分だけ取り崩す" checked={!!strategy?.enabled} onChange={enabled => setStrategy({ enabled })} />
+            {startAge != null && <>
+                <Numeric label="取り崩し開始年齢" value={startAge} unit="歳" onChange={startAge => setStrategy({ startAge })} />
                 <p className="hint">投資移管年齢以前に設定してください。積立中も現金が不足すると投資を取り崩します。</p>
             </>}
         </Group>

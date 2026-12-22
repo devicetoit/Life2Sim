@@ -79,6 +79,43 @@
     "family_exemption_per_person": 350000,
     "family_exemption_extra": 310000
   },
+  "spouse_deduction": {
+    "unit": "ten_thousand_yen",
+    "income_limits": [ 900, 950, 1000 ],
+    "bands": [
+      { "up_to": 95, "amounts": [ 38, 26, 13 ] },
+      { "up_to": 100, "amounts": [ 36, 24, 12 ] },
+      { "up_to": 105, "amounts": [ 31, 21, 11 ] },
+      { "up_to": 110, "amounts": [ 26, 18, 9 ] },
+      { "up_to": 115, "amounts": [ 21, 14, 7 ] },
+      { "up_to": 120, "amounts": [ 16, 11, 6 ] },
+      { "up_to": 125, "amounts": [ 11, 8, 4 ] },
+      { "up_to": 130, "amounts": [ 6, 4, 2 ] },
+      { "up_to": 133, "amounts": [ 3, 2, 1 ] }
+    ],
+    "local_caps": [ 33, 22, 11 ],
+    "older": { "from_age": 70, "national": [ 48, 32, 16 ], "local": [ 38, 26, 13 ] }
+  },
+  "child_deduction": {
+    "unit": "ten_thousand_yen",
+    "general": { "from_age": 16, "national": 38, "local": 33 },
+    "student": {
+      "full": 63,
+      "local_cap": 45,
+      "tapered_from": 2025,
+      "bands": [
+        { "up_to": 85, "amount": 63 },
+        { "up_to": 90, "amount": 61 },
+        { "up_to": 95, "amount": 51 },
+        { "up_to": 100, "amount": 41 },
+        { "up_to": 105, "amount": 31 },
+        { "up_to": 110, "amount": 21 },
+        { "up_to": 115, "amount": 11 },
+        { "up_to": 120, "amount": 6 },
+        { "up_to": 123, "amount": 3 }
+      ]
+    }
+  },
   "retirement_income": {
     "yearly": 400000,
     "long_yearly": 700000,

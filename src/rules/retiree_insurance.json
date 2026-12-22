@@ -6,7 +6,11 @@
   "note": "Tokyo 23-ward rates stand in for national health insurance; the other rates are national averages or standard tiers. Later years keep these values.",
   "basic_deduction": 430000,
   "dependent_income_limit": { "standard": 1300000, "age_60_and_over": 1800000 },
-  "national_pension_monthly": { "2025": 17510, "2026": 17920 },
+  "national_pension_monthly": [
+    { "effective_from": "2025-04-01", "amount": 17510 },
+    { "effective_from": "2026-04-01", "amount": 17920 }
+  ],
+  "earner": { "salary_over": 550000, "pension_over": 600000, "pension_over_65": 1250000 },
   "health": {
     "medical": { "rate": 0.0751, "per_person": 47600, "cap": 670000 },
     "support": { "rate": 0.028, "per_person": 17600, "cap": 260000 },

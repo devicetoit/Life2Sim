@@ -173,10 +173,6 @@
       "agriculture_forestry_fisheries_sake": 0.006,
       "construction": 0.006
     },
-    "pension_cap_september": {
-      "2027": 680000,
-      "2028": 710000,
-      "2029": 750000
-    }
+    "pension_cap_september": [ { "year": 2027, "cap": 680000 }, { "year": 2028, "cap": 710000 }, { "year": 2029, "cap": 750000 } ]
   }
 }

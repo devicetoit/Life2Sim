@@ -1,5 +1,6 @@
 import type { Person } from '../types';
 import pension from './pension.json';
+import tax from './tax.json';
 import { dependentLimit } from './policyRules';
 
 export const supported = (person: Person, year: number) => {
@@ -19,28 +20,24 @@ export function childAllowance(year: number, people: Person[]) {
         }, 0);
 }
 
-const spouseBands = [
-    [95, 38, 26, 13], [100, 36, 24, 12], [105, 31, 21, 11], [110, 26, 18, 9],
-    [115, 21, 14, 7], [120, 16, 11, 6], [125, 11, 8, 4], [130, 6, 4, 2], [133, 3, 2, 1]
-];
+const inYen = (national: number, local: number) => ({ national: national * 10000, local: local * 10000 });
 
 export function spouseDeduction(year: number, income: number, partnerIncome: number, partnerAge: number) {
-    const tier = income <= 900 ? 1 : income <= 950 ? 2 : income <= 1000 ? 3 : 0;
-    const amount = spouseBands.find(([limit]) => partnerIncome <= limit);
-    if (!tier || !amount) return { national: 0, local: 0 };
-    const older = partnerAge >= 70 && partnerIncome <= dependentLimit(year);
-    const national = older ? [0, 48, 32, 16][tier] : amount[tier];
-    const local = older ? [0, 38, 26, 13][tier] : Math.min(amount[tier], [0, 33, 22, 11][tier]);
-    return { national: national * 10000, local: local * 10000 };
+    const { income_limits, bands, local_caps, older } = tax.spouse_deduction;
+    const tier = income_limits.findIndex(limit => income <= limit);
+    const amount = bands.find(band => partnerIncome <= band.up_to)?.amounts[tier];
+    if (amount == null) return inYen(0, 0);
+    return partnerAge >= older.from_age && partnerIncome <= dependentLimit(year)
+        ? inYen(older.national[tier], older.local[tier]) : inYen(amount, Math.min(amount, local_caps[tier]));
 }
 
 export function childDeduction(year: number, age: number, income: number) {
     const eligible = income <= dependentLimit(year);
     if (age >= 19 && age <= 22) {
-        const limits = [85, 90, 95, 100, 105, 110, 115, 120, 123];
-        const index = limits.findIndex(limit => income <= limit);
-        const amount = eligible ? 63 : year < 2025 ? 0 : [63, 61, 51, 41, 31, 21, 11, 6, 3][index] ?? 0;
-        return { national: amount * 10000, local: Math.min(amount, 45) * 10000 };
+        const { full, local_cap, tapered_from, bands } = tax.child_deduction.student;
+        const amount = eligible ? full : year < tapered_from ? 0 : bands.find(band => income <= band.up_to)?.amount ?? 0;
+        return inYen(amount, Math.min(amount, local_cap));
     }
-    return eligible && age >= 16 ? { national: 380000, local: 330000 } : { national: 0, local: 0 };
+    const { from_age, national, local } = tax.child_deduction.general;
+    return eligible && age >= from_age ? inYen(national, local) : inYen(0, 0);
 }

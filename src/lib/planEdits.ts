@@ -1,8 +1,17 @@
 import type { Asset, Housing, Person, ProjectData, SimulationSettings } from '../types';
-import { initialData } from '../store/initialData';
 import { accountType } from '../logic/portfolio';
+import { defaultHousing, defaultSettings } from './planDefaults';
 
 export const newId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
+
+export const patchSettings = (data: ProjectData, patch: Partial<SimulationSettings>): ProjectData =>
+    ({ ...data, settings: { ...data.settings, ...patch } });
+
+export const patchPolicy = (data: ProjectData, patch: SimulationSettings['policy']) =>
+    patchSettings(data, { policy: { ...data.settings.policy, ...patch } });
+
+// Amounts in ten thousand yen are kept to a single yen.
+export const roundToYen = (amount: number) => Math.round(amount * 10000) / 10000;
 
 export function removePerson(data: ProjectData, id: string) {
     const person = data.people.find(p => p.id === id);
@@ -37,10 +46,9 @@ export function updateAsset(data: ProjectData, id: string, next?: Asset): Projec
 }
 
 export function homeBudget(housing: Housing, field: 'price' | 'downPayment' | 'loanAmount', value: number): Housing {
-    const round = (n: number) => Math.round(n * 10000) / 10000;
-    if (field === 'loanAmount') return { ...housing, loanAmount: value, price: round(housing.downPayment + value) };
+    if (field === 'loanAmount') return { ...housing, loanAmount: value, price: roundToYen(housing.downPayment + value) };
     const next = { ...housing, [field]: value };
-    return { ...next, loanAmount: Math.max(0, round(next.price - next.downPayment)) };
+    return { ...next, loanAmount: Math.max(0, roundToYen(next.price - next.downPayment)) };
 }
 
 export function changePeriod(data: ProjectData, field: 'startAge' | 'baseYear' | 'endAge' | 'birthYear', value: number) {
@@ -63,8 +71,7 @@ export function changePeriod(data: ProjectData, field: 'startAge' | 'baseYear' |
 }
 
 export function starterPlan(age: number, salary: number, cash: number, living: number, rent: number, year: number): ProjectData {
-    const { people, housing, settings } = structuredClone(initialData);
-    const self: Person = { ...people[0], name: '本人', birthYear: year - age };
+    const self: Person = { id: 'p1', name: '本人', birthYear: year - age, sex: 'male', relation: 'self' };
     return {
         people: [self],
         incomes: salary > 0 ? [{ id: 'income', name: '給与', personId: self.id, category: 'salary',
@@ -74,7 +81,7 @@ export function starterPlan(age: number, salary: number, cash: number, living: n
         livingCostSteps: [{ id: 'living', startAge: age, breakdown: {
             food: 0, communication: 0, dailyGoods: 0, utilities: 0, hobby: 0, other: living
         } }],
-        housing: { ...housing, rentOnly: true, rentalCost: rent, mortgageTaxCreditEnabled: false },
-        settings: { ...settings, baseYear: year, startAge: age, endAge: Math.max(age, 95) }
+        housing: { ...structuredClone(defaultHousing), rentOnly: true, rentalCost: rent, mortgageTaxCreditEnabled: false },
+        settings: { ...structuredClone(defaultSettings), baseYear: year, startAge: age, endAge: Math.max(age, 95) }
     };
 }

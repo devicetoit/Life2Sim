@@ -27,8 +27,6 @@ interface AppState extends PlanState {
     comparison: (PlanState & { external: boolean }) | null;
     setData: (data: unknown, source?: AppState['source']) => void;
     updateData: (updater: (prev: ProjectData) => ProjectData) => void;
-    recalc: () => void;
-    importData: (json: string) => void;
     reset: () => void;
     markSaved: (data: ProjectData, destination: Destination) => void;
     forgetSaved: (destination: 'device' | 'cloud') => void;
@@ -38,19 +36,9 @@ interface AppState extends PlanState {
     unpin: () => void;
 }
 
-export const STORAGE_KEY = 'life-plan-storage-v1.10';
-
 function prepare(input: unknown): Snapshot {
     const data = normalizeProjectData(input);
     return { data, results: calculateSimulation(data) };
-}
-
-export function parseFile(json: string): unknown {
-    try {
-        return JSON.parse(json.trim());
-    } catch {
-        throw new Error('JSONの形式が正しくありません。Life2Simで保存したファイルを選んでください。');
-    }
 }
 
 function evaluate(data: ProjectData) {
@@ -93,8 +81,6 @@ export const useStore = create<AppState>((set, get) => ({
             set({ ...evaluate(data), source, dirty: true, copies: [] });
         }
     },
-    recalc: () => set(evaluate(get().data)),
-    importData: json => get().setData(parseFile(json)),
     reset: () => get().setData(initialData, 'sample'),
     markSaved: (data, destination) => set(state => syncCopies(state, destination, data)),
     forgetSaved: destination => set(state => syncCopies(state, destination)),

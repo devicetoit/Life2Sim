@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { useStore } from './index';
 import { initialData } from './initialData';
+import { parseFile } from '../lib/settingsAdapter';
 
 const state = useStore.getState;
 beforeEach(() => state().reset());
@@ -18,7 +19,7 @@ it('rejects bad imports before changing any data', () => {
         JSON.stringify({ ...initialData, settings: { ...initialData.settings, endAge: 15 } }),
         JSON.stringify({ ...initialData, assets: initialData.assets.slice(1) })
     ]) {
-        expect(() => state().importData(invalid)).toThrow();
+        expect(() => state().setData(parseFile(invalid))).toThrow();
         expect(state().data).toBe(existing.data);
         expect(state().results).toBe(existing.results);
     }
@@ -26,7 +27,7 @@ it('rejects bad imports before changing any data', () => {
 
 it('round-trips a complete file', () => {
     const before = state();
-    state().importData(JSON.stringify(before.data));
+    state().setData(parseFile(JSON.stringify(before.data)));
     expect(state().results).toEqual(before.results);
 });
 

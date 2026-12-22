@@ -14,20 +14,19 @@ interface NumberProps {
     unit?: string;
     min?: number;
     max?: number;
-    step?: number;
     disabled?: boolean;
     placeholder?: string;
     onChange: (value: number) => void;
     onClear?: () => void;
 }
 
-export function Numeric({ label, value, unit, min = 0, max, step, disabled, onChange, onClear, placeholder }: NumberProps) {
+export function Numeric({ label, value, unit, min = 0, max, disabled, onChange, onClear, placeholder }: NumberProps) {
     const unitId = useId();
     const [blank, setBlank] = useState(false);
     return <label className="field">
         <span>{label}</span>
         <span className="number-box">
-            <input aria-label={label} type="number" min={min} max={max} step={step ?? 'any'} disabled={disabled}
+            <input aria-label={label} type="number" min={min} max={max} step="any" disabled={disabled}
                 aria-describedby={unit ? unitId : undefined} inputMode={min >= 0 ? 'decimal' : undefined}
                 onBlur={() => setBlank(false)} placeholder={placeholder}
                 value={blank && value === 0 ? '' : value ?? ''} onChange={event => {

@@ -28,7 +28,10 @@
   "survivor": {
     "minimum_months": 300,
     "income_limit": 8500000,
-    "widow_addition": { "2025": 623800, "2026": 635500 },
+    "widow_addition": [
+      { "effective_from": "2025-04-01", "amount": 623800 },
+      { "effective_from": "2026-04-01", "amount": 635500 }
+    ],
     "reform_year": 2028,
     "reformed_wife_birth_year": 1989,
     "widow_addition_end": 2053,

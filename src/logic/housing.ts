@@ -1,69 +1,39 @@
 import type { Housing } from '../types';
 
-// Calculate PMT for housing loan (Monthly) -> Return Monthly Pmt
-const calculateMonthlyPayment = (principal: number, annualRatePercent: number, remainingYears: number): number => {
-    if (principal <= 0 || remainingYears <= 0) return 0;
-    if (annualRatePercent === 0) return principal / (remainingYears * 12);
+function monthlyPayment(principal: number, annualRate: number, years: number) {
+    if (principal <= 0 || years <= 0) return 0;
+    const months = years * 12;
+    if (annualRate === 0) return principal / months;
+    const rate = annualRate / 100 / 12;
+    return principal * rate / -Math.expm1(-months * Math.log1p(rate));
+}
 
-    const monthlyRate = annualRatePercent / 100 / 12;
-    const numPayments = remainingYears * 12;
-    return principal * monthlyRate / -Math.expm1(-numPayments * Math.log1p(monthlyRate));
-};
+// Stepped rates apply in order, then the base rate. Insurance is added to either.
+function rateInYear(housing: Housing, elapsed: number) {
+    let until = 0;
+    const period = housing.interestPeriods.find(p => elapsed < (until += p.years));
+    return (period?.rate ?? housing.interestRate) + (housing.danshinRate || 0) + (housing.allDiseaseRate || 0);
+}
 
+// Payments and year-end balances by the age of the plan's owner.
 export function loanSchedule(housing: Housing) {
-    const loanRepaymentsByAge: Record<number, number> = {};
-    const loanYearEndBalancesByAge: Record<number, number> = {};
-    const loanPrepaymentsByAge = (housing.prepayments || []).reduce<Record<number, number>>((acc, item) => {
-        acc[item.age] = (acc[item.age] || 0) + Math.max(0, item.amount || 0);
-        return acc;
-    }, {});
-    let remainingPrincipal = housing.loanAmount;
-    let loanCurrentAge = housing.purchaseAge;
+    const { loanTerm, purchaseAge, prepayments = [] } = housing;
+    const payments: Record<number, number> = {};
+    const balances: Record<number, number> = {};
+    let principal = housing.rentOnly ? 0 : housing.loanAmount;
 
-    if (!housing.rentOnly && housing.loanAmount > 0 && housing.loanTerm > 0) {
-        let elapsedYears = 0;
-        while (elapsedYears < housing.loanTerm && remainingPrincipal > 0) {
-            // Find current interest rate based on interestPeriods
-            let currentRate = housing.interestRate;
-            let yearsAcc = 0;
-            for (const period of housing.interestPeriods) {
-                yearsAcc += period.years;
-                if (elapsedYears < yearsAcc) {
-                    currentRate = period.rate;
-                    break;
-                }
-            }
-            // Add Danshin Rate and All-Disease Rate
-            currentRate += (housing.danshinRate || 0);
-            currentRate += (housing.allDiseaseRate || 0);
+    for (let elapsed = 0; elapsed < loanTerm && principal > 0; elapsed++) {
+        const age = purchaseAge + elapsed;
+        const rate = rateInYear(housing, elapsed);
+        const remaining = loanTerm - elapsed;
+        const payment = monthlyPayment(principal, rate, remaining);
+        for (let month = 0; month < 12; month++) principal -= payment - principal * (rate / 100 / 12);
 
-            const remainingTerm = housing.loanTerm - elapsedYears;
-            const monthlyPayment = calculateMonthlyPayment(remainingPrincipal, currentRate, remainingTerm);
-            let yearlyPayment = monthlyPayment * 12;
-
-            // Update principal for next year
-            // Annuity repayment: Payment = Interest + Principal
-            for (let m = 0; m < 12; m++) {
-                const monthlyInterest = remainingPrincipal * (currentRate / 100 / 12);
-                const principalRepayment = monthlyPayment - monthlyInterest;
-                remainingPrincipal -= principalRepayment;
-            }
-
-            const extraPrepayment = Math.min(
-                Math.max(0, loanPrepaymentsByAge[loanCurrentAge] || 0),
-                Math.max(0, remainingPrincipal)
-            );
-            if (extraPrepayment > 0) {
-                remainingPrincipal -= extraPrepayment;
-                yearlyPayment += extraPrepayment;
-            }
-
-            loanRepaymentsByAge[loanCurrentAge] = yearlyPayment;
-            loanYearEndBalancesByAge[loanCurrentAge] = remainingTerm === 1 ? 0 : Math.max(0, remainingPrincipal);
-
-            loanCurrentAge++;
-            elapsedYears++;
-        }
+        const planned = prepayments.reduce((sum, row) => row.age === age ? sum + Math.max(0, row.amount || 0) : sum, 0);
+        const prepaid = Math.min(planned, Math.max(0, principal));
+        principal -= prepaid;
+        payments[age] = payment * 12 + prepaid;
+        balances[age] = remaining === 1 ? 0 : Math.max(0, principal);
     }
-    return { payments: loanRepaymentsByAge, balances: loanYearEndBalancesByAge };
+    return { payments, balances };
 }

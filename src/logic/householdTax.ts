@@ -1,15 +1,17 @@
 import type { Person, ProjectData } from '../types';
 import type { PersonIncome } from './income';
 import { childDeduction, spouseDeduction, supported } from '../rules/family';
-import { carePremiumYen, elderlyMedicalPremiumYen, nationalHealthPremiumYen, nationalPensionYen, type InsuredPerson } from '../rules/retireeInsurance';
-import { socialPremiumYen } from '../rules/socialInsurance';
-import { estimatesCoverage, healthClass, pensionClass } from './coverage';
+import { carePremiumYen, elderlyMedicalPremiumYen, isEarner, nationalHealthPremiumYen, nationalPensionYen, type InsuredPerson } from '../rules/retireeInsurance';
+import { claimsMortgageCredit, mortgageCreditTerms } from '../rules/housing';
+import { addedPremiumYen, AGE_LIMITS, employeePremiumYen } from '../rules/socialInsurance';
+import { estimatesCoverage, healthClass, isCouple, pensionClass } from './coverage';
 import { dependentLimit, estimateAnnualTaxAndSocialInsurance, estimateIncomeAmountManYen, residentExemptionYen } from '../rules/policyRules';
 
 type Row = {
     person: Person;
     income: number;
-    input: { age: number; year: number; annualSalaryIncomeManYen: number; annualPublicPensionIncomeManYen: number };
+    input: { age: number; year: number; annualSalaryIncomeManYen: number; annualPublicPensionIncomeManYen: number;
+        annualRetirementIncomeManYen: number };
 };
 
 // Premiums outside an employer's plan, in yen: national health, elderly medical, long-term care and national pension.
@@ -22,7 +24,7 @@ function estimatedPremiums(data: ProjectData, year: number, byPerson: Map<string
         const other = estimateIncomeAmountManYen({ ...row.input, annualPublicPensionIncomeManYen: 0 });
         const insured: InsuredPerson = {
             age, income: row.income * 10000, pensionIncome: Math.max(0, row.income - other) * 10000,
-            earner: salary > 55 || publicPension > (age >= 65 ? 125 : 60)
+            earner: isEarner(salary, publicPension, age)
         };
         return {
             row, insured, salary, pensionAndOther: (publicPension + other) * 10000,
@@ -39,12 +41,12 @@ function estimatedPremiums(data: ProjectData, year: number, byPerson: Map<string
         : data.people.filter(p => supported(p, year) && !byPerson.get(p.id)?.salary).map(p => year - p.birthYear);
     const personal = new Map(rows.map(r => {
         const { person } = r.row;
-        let premium = r.health === 'employee' ? socialPremiumYen(r.salary * 10000, r.insured.age, year, { ...policy, retirementInsuranceAnnualYen: 0 })
-            : r.health === 'elderly' ? elderlyMedicalPremiumYen(r.insured, withHead(elderly), elderly.length)
-                + (r.salary > 0 && policy.socialInsuranceModel !== 'national'
-                    ? socialPremiumYen(r.salary * 10000, r.insured.age, year, { ...policy, retirementInsuranceAnnualYen: 0 }) : 0) : 0;
+        // Employees over the age of company health insurance still pay the other premiums on their salary.
+        const employed = r.health === 'employee' || (r.health === 'elderly' && policy.socialInsuranceModel !== 'national');
+        let premium = r.health === 'elderly' ? elderlyMedicalPremiumYen(r.insured, withHead(elderly), elderly.length) : 0;
+        if (employed) premium += employeePremiumYen(r.salary * 10000, r.insured.age, year, policy);
         if (pensionClass(data, person, year) === 'national') premium += nationalPensionYen(year);
-        if (r.insured.age >= 65) premium += (policy.retirementInsuranceAnnualYen ?? 0) + carePremiumYen({
+        if (r.insured.age >= AGE_LIMITS.careUntil) premium += addedPremiumYen(r.insured.age, policy) + carePremiumYen({
             income: r.insured.income, pensionAndOther: r.pensionAndOther, taxed: r.taxed, householdTaxed: rows.some(other => other.taxed)
         });
         return [person.id, premium] as const;
@@ -59,7 +61,7 @@ export function householdTax(data: ProjectData, year: number, byPerson: Map<stri
     const self = people.find(p => p.relation === 'self')!;
     const spouse = people.find(p => p.relation === 'spouse');
     const age = year - self.birthYear;
-    const adults = people.filter(p => (p.relation === 'self' || p.relation === 'spouse') && byPerson.has(p.id));
+    const adults = people.filter(p => isCouple(p) && byPerson.has(p.id));
     const primary = byPerson.has(self.id) ? self : spouse;
     const hasYoungDependent = people.some(child => {
         if (!supported(child, year) || year - child.birthYear >= 23) return false;
@@ -82,53 +84,54 @@ export function householdTax(data: ProjectData, year: number, byPerson: Map<stri
     });
 
     const spouses = rows.filter(row => adults.includes(row.person)).sort((a, b) => b.income - a.income);
+    const [higher, lower] = spouses as (Row | undefined)[];
     const children = rows.filter(row => supported(row.person, year));
     const member = policy.nationalHealthInsurancePerMemberYen ?? policy.nationalHealthInsuranceAnnualYen ?? 0;
     // Dependents raise the income level at which resident tax starts.
-    const dependents = (row: Row) => (spouses.length === 2 && spouses[0].person === row.person && spouses[1].income <= dependentLimit(year) ? 1 : 0)
+    const dependents = (row: Row) => (lower && row === higher && lower.income <= dependentLimit(year) ? 1 : 0)
         + (row.person === primary ? children.filter(child => child.income <= dependentLimit(year)).length : 0);
     const estimated = estimatesCoverage(data)
         ? estimatedPremiums(data, year, byPerson, spouses, spouses.find(row => row.person === primary), dependents) : undefined;
     const householdPremium = estimated ? estimated.household : policy.socialInsuranceModel === 'national' && adults.length
         ? (policy.nationalHealthInsuranceHouseholdBaseYen ?? 0) + member * adults.length : 0;
-    let tax = 0, socialInsurance = householdPremium / 10000;
-    for (const row of rows) {
-        const { input, person, income } = row;
-        const isPrimary = person === primary;
-        const isAdult = adults.includes(person);
-        if (!isAdult && !input.annualSalaryIncomeManYen && !input.annualPublicPensionIncomeManYen && !input.annualRetirementIncomeManYen) continue;
 
-        let deduction = isPrimary ? (policy.deductionMedicalYen ?? 0) + (policy.deductionOtherYen ?? 0)
+    // Deductions for national and resident tax, in yen.
+    const deductions = (row: Row) => {
+        const isPrimary = row.person === primary;
+        const own = isPrimary ? (policy.deductionMedicalYen ?? 0) + (policy.deductionOtherYen ?? 0)
             + (policy.deductionSpouseYen ?? 0) + householdPremium + ideco * 10000 : 0;
-        let local = deduction;
-        if (policy.autoSpouseDeductionEnabled !== false && !policy.deductionSpouseYen && spouses.length === 2 && spouses[0] === row) {
-            const partner = spouses[1];
-            const credit = spouseDeduction(year, income, partner.income, partner.input.age);
-            deduction += credit.national;
-            local += credit.local;
+        const credits = [];
+        if (policy.autoSpouseDeductionEnabled !== false && !policy.deductionSpouseYen && lower && row === higher) {
+            credits.push(spouseDeduction(year, row.income, lower.income, lower.input.age));
         }
         if (isPrimary && policy.autoDependentDeductionEnabled !== false) {
-            for (const child of children) {
-                const credit = childDeduction(year, child.input.age, child.income);
-                deduction += credit.national;
-                local += credit.local;
-            }
+            credits.push(...children.map(child => childDeduction(year, child.input.age, child.income)));
         }
+        return {
+            additionalDeductionYen: credits.reduce((sum, credit) => sum + credit.national, own),
+            residentDeductionYen: credits.reduce((sum, credit) => sum + credit.local, own)
+        };
+    };
 
-        const eligible = person === self && housing.loanTerm >= 10 && housing.mortgageTaxCreditEnabled !== false && balance > 0
-            && age >= housing.purchaseAge && age < housing.purchaseAge + (housing.mortgageTaxCreditYears ?? 13);
+    const credit = mortgageCreditTerms(housing);
+    const claimsCredit = claimsMortgageCredit(housing) && balance > 0
+        && age >= housing.purchaseAge && age < housing.purchaseAge + credit.years;
+    let tax = 0, socialInsurance = householdPremium / 10000;
+    for (const row of rows) {
+        const { input, person } = row;
+        if (!adults.includes(person) && !input.annualSalaryIncomeManYen && !input.annualPublicPensionIncomeManYen
+            && !input.annualRetirementIncomeManYen) continue;
         const result = estimateAnnualTaxAndSocialInsurance({
             ...input,
+            ...deductions(row),
             socialPremiumYen: estimated?.personal.get(person.id),
             residentDependents: dependents(row),
-            additionalDeductionYen: deduction,
-            residentDeductionYen: local,
-            primary: isPrimary,
-            mortgageTaxCredit: eligible ? {
+            primary: person === primary,
+            mortgageTaxCredit: person === self && claimsCredit ? {
                 yearEndLoanBalanceManYen: balance,
-                creditRatePercent: housing.mortgageTaxCreditRate ?? 0.7,
-                maxLoanBalanceManYen: housing.mortgageTaxCreditMaxLoanBalance ?? 3000,
-                residentTaxCapYen: housing.mortgageTaxCreditResidentTaxCapYen ?? 97500
+                creditRatePercent: credit.rate,
+                maxLoanBalanceManYen: credit.maxBalance,
+                residentTaxCapYen: credit.residentCap
             } : undefined,
             context: policy
         });

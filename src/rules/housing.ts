@@ -1,5 +1,17 @@
 import type { Housing, ProjectData } from '../types';
 
+// Used when the plan does not state its own terms.
+const DEFAULT_CREDIT = { rate: 0.7, years: 13, maxBalance: 3000, residentCap: 97500 };
+
+export const claimsMortgageCredit = (h: Housing) => h.mortgageTaxCreditEnabled !== false && h.loanTerm >= 10;
+
+export const mortgageCreditTerms = (h: Housing) => ({
+    rate: h.mortgageTaxCreditRate ?? DEFAULT_CREDIT.rate,
+    years: h.mortgageTaxCreditYears ?? DEFAULT_CREDIT.years,
+    maxBalance: h.mortgageTaxCreditMaxLoanBalance ?? DEFAULT_CREDIT.maxBalance,
+    residentCap: h.mortgageTaxCreditResidentTaxCapYen ?? DEFAULT_CREDIT.residentCap
+});
+
 // New builds only. Unverified transitional exceptions require a manual override.
 // https://www.mlit.go.jp/page/content/001975596.pdf#page=5
 // https://www.mlit.go.jp/report/press/content/001975751.pdf
@@ -20,8 +32,8 @@ export function mortgagePreset({ people, housing }: ProjectData) {
     };
     const limit = supported ? limits[category] : 0;
     const preset: Partial<Housing> = {
-        mortgageTaxCreditRate: 0.7, mortgageTaxCreditYears: limit ? 13 : 0,
-        mortgageTaxCreditMaxLoanBalance: limit, mortgageTaxCreditResidentTaxCapYen: 97500
+        mortgageTaxCreditRate: DEFAULT_CREDIT.rate, mortgageTaxCreditYears: limit ? DEFAULT_CREDIT.years : 0,
+        mortgageTaxCreditMaxLoanBalance: limit, mortgageTaxCreditResidentTaxCapYen: DEFAULT_CREDIT.residentCap
     };
     return { year, bonus, supported, preset };
 }

@@ -63,3 +63,8 @@ it('adds monthly investments and retirement pay', () => {
     expect(years.find(r => r.age === 64)!.income.retirement).toBe(1500);
     expect(data.settings.policy!.retirementYearsOfService).toBe(43);
 });
+
+it('leaves unknown pension history of a DC account for the user to enter', () => {
+    const { data } = run({});
+    expect(data.settings.policy!.dcPastYears).toBeUndefined();
+});

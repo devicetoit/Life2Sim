@@ -4,7 +4,7 @@ import { useStore } from '../../store';
 import type { AnnualGroup } from '../../lib/annualColumns';
 import { byYear, type projection } from '../../lib/projection';
 import { formatSigned } from '../../lib/format';
-import type { Section } from '../editor/DataEditor';
+import type { Section } from '../../lib/sections';
 import { RecoveryBoundary } from '../RecoveryBoundary';
 import { ConditionsOverview } from './ConditionsOverview';
 import { SummaryCards } from './SummaryCards';

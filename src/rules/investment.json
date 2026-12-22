@@ -15,6 +15,7 @@
     },
     "reuse_after_sale": true
   },
+  "taxable_account": { "rate": 0.20315 },
   "ideco": {
     "effective_from": "2024-12-01",
     "monthly_caps_by_category": {

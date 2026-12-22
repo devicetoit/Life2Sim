@@ -8,10 +8,15 @@ export function difference(result: AnnualResult, baseline: Comparison) {
     return previous ? result.assets.total - previous.assets.total : undefined;
 }
 
+// The first year without any money that can be spent.
+export const firstShortage = (years: AnnualResult[]) => years.find(r => r.assets.available <= 0);
+
+export const fixedCosts = ({ expense }: AnnualResult) => expense.selfSpecific + expense.spouseSpecific + expense.familySpecific;
+
 export function projection(years: AnnualResult[], year?: number) {
     const last = years[years.length - 1];
     const retirement = years.find(r => r.age === 65);
-    const availableLimit = years.find(r => r.assets.available <= 0);
+    const availableLimit = firstShortage(years);
     const assetLimit = years.find(r => r.assets.total <= 0);
     const lowest = years.reduce((min, r) => r.assets.available < min.assets.available ? r : min);
     const largestDrop = years.reduce((min, r) => r.cashflow.assetChange < min.cashflow.assetChange ? r : min);
@@ -27,7 +32,7 @@ interface SpendingGroup {
 
 export const spendingGroups: SpendingGroup[] = [
     { label: '生活費', color: '#39a68e', value: r => r.expense.living },
-    { label: '固定費', color: '#a2d8bf', value: r => r.expense.selfSpecific + r.expense.spouseSpecific + r.expense.familySpecific },
+    { label: '固定費', color: '#a2d8bf', value: fixedCosts },
     { label: '住居費', color: '#688ab9', value: r => r.expense.housing },
     { label: 'ローン', color: '#a1bfed', value: r => r.expense.repayment },
     { label: '教育費', color: '#f1b157', value: r => r.expense.education },

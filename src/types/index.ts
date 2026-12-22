@@ -6,6 +6,9 @@ export interface Person {
     birthYear: number;
     sex: 'male' | 'female';
     relation: 'self' | 'spouse' | 'child' | 'other';
+    supportedUntilAge?: number; // 子の生計費を負担する最終年齢
+    pastCoverageMonths?: number; // 開始前年までの基礎年金加入月数
+    pastEmployeePension?: number; // 開始前年までの厚生年金見込年額（万円）
 }
 
 export type IncomeCategory = 'salary' | 'public_pension' | 'private_pension' | 'individual_pension' | 'child_allowance' | 'retirement' | 'other';
@@ -37,6 +40,7 @@ export interface Asset {
 }
 
 export interface Contribution {
+    account?: 'standard' | 'nisa' | 'ideco';
     id: string;
     name: string;
     assetId: string; // 紐づく資産
@@ -110,6 +114,8 @@ export interface LoanPrepayment {
 }
 
 export interface Housing {
+    rentOnly?: boolean;
+    cancelLoanOnDeath?: boolean;
     purchaseAge: number;
     price: number; // 万円
     downPayment: number; // 万円
@@ -133,6 +139,7 @@ export interface Housing {
 }
 
 export interface PersonalFixedCost {
+    kind?: 'fixed' | 'insurance';
     id: string;
     personId?: string;
     target?: 'person' | 'family';
@@ -192,6 +199,8 @@ export interface SimulationSettings {
         publicPensionAutoCalculationEnabled?: boolean;
         publicPensionClaimAge?: number;
         idecoCategory?: 'self_employed' | 'company_employee_no_corporate_pension' | 'company_employee_with_corporate_pension' | 'public_servant' | 'dependent_spouse';
+        otherPensionMonthlyYen?: number;
+        retirementInsuranceAnnualYen?: number;
     };
 }
 
@@ -207,6 +216,7 @@ export interface DeathSettings {
 export interface AnnualResult {
     year: number;
     age: number; // 世帯主年齢
+    loanBalance: number; // 住宅ローン年末残高
     income: {
         total: number;
         self: {
@@ -223,6 +233,9 @@ export interface AnnualResult {
         };
         assetWithdrawal: number;
         childAllowance: number;
+        survivorPension: number;
+        retirement: number;
+        other: number;
     };
     financing: {
         assetLiquidation: number; // 投資資産の取り崩し
@@ -237,7 +250,12 @@ export interface AnnualResult {
         oneTimeExpense: number; // 臨時支出
         oneTimeNet: number; // 臨時収支
         financingIn: number; // 資金調達流入
-        finalNet: number; // 経常収支 + 臨時収支 + 資金調達
+        finalNet: number; // 現金残高の増減
+        assetChange: number;
+        netReturn: number;
+        investmentTax: number;
+        unfundedContribution: number;
+        taxableContribution: number;
     };
     expense: {
         total: number;
@@ -253,6 +271,7 @@ export interface AnnualResult {
         insurance: number;
         tax: number;
         socialInsurance: number;
+        donation: number;
     };
     balance: number; // 年度別収支 ①
     irregularExpense: number; // 不定期支出 ②
@@ -264,6 +283,7 @@ export interface AnnualResult {
         shortTerm: number;
         mediumTerm: number;
         longTerm: number;
+        available: number;
         byCategory: Record<string, number>; // assetId -> amount
     };
     events: string[];

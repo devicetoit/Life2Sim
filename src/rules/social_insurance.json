@@ -1,5 +1,5 @@
 {
-  "version": "2026-02-18",
+  "version": "2026-12-21",
   "currency": "JPY",
   "unit": "yen",
   "health_insurance": {
@@ -105,6 +105,78 @@
     "https://www.kyoukaikenpo.or.jp/g7/cat330/sb3130/r7/25029/",
     "https://www.kyoukaikenpo.or.jp/shibu/nagasaki/cat080/2025020701/",
     "https://www.nenkin.go.jp/service/kounen/hokenryo-gaku/hokenryo.html",
-    "https://www.mhlw.go.jp/content/001407310.pdf"
-  ]
+    "https://www.mhlw.go.jp/content/001407310.pdf",
+    "https://www.kyoukaikenpo.or.jp/about/business/insurance_rate/rate_prefectures/r08/index.html",
+    "https://www.kyoukaikenpo.or.jp/assets/R8_13tokyo.pdf",
+    "https://www.mhlw.go.jp/content/12600000/001672913.pdf",
+    "https://www.nenkin.go.jp/service/riyoushabetsu/nenkiniin/kenshu/7.files/shiryo1_2025.pdf"
+  ],
+  "effective_from": "2025-04-01",
+  "standard_salary_grades_yen": [ 58000, 68000, 78000, 88000, 98000, 104000, 110000, 118000, 126000, 134000, 142000, 150000, 160000, 170000, 180000, 190000, 200000, 220000, 240000, 260000, 280000, 300000, 320000, 340000, 360000, 380000, 410000, 440000, 470000, 500000, 530000, 560000, 590000, 620000, 650000, 680000, 710000, 750000, 790000, 830000, 880000, 930000, 980000, 1030000, 1090000, 1150000, 1210000, 1270000, 1330000, 1390000 ],
+  "reform": {
+    "health_from": "2026-03-01",
+    "rates_by_region": {
+      "hokkaido": 0.1028,
+      "aomori": 0.0985,
+      "iwate": 0.0951,
+      "miyagi": 0.101,
+      "akita": 0.1001,
+      "yamagata": 0.0975,
+      "fukushima": 0.095,
+      "ibaraki": 0.0952,
+      "tochigi": 0.0982,
+      "gunma": 0.0968,
+      "saitama": 0.0967,
+      "chiba": 0.0973,
+      "tokyo": 0.0985,
+      "kanagawa": 0.0992,
+      "niigata": 0.0921,
+      "toyama": 0.0959,
+      "ishikawa": 0.097,
+      "fukui": 0.0971,
+      "yamanashi": 0.0955,
+      "nagano": 0.0963,
+      "gifu": 0.098,
+      "shizuoka": 0.0961,
+      "aichi": 0.0993,
+      "mie": 0.0977,
+      "shiga": 0.0988,
+      "kyoto": 0.0989,
+      "osaka": 0.1013,
+      "hyogo": 0.1012,
+      "nara": 0.0991,
+      "wakayama": 0.1006,
+      "tottori": 0.0986,
+      "shimane": 0.0994,
+      "okayama": 0.1005,
+      "hiroshima": 0.0978,
+      "yamaguchi": 0.1015,
+      "tokushima": 0.1024,
+      "kagawa": 0.1002,
+      "ehime": 0.0998,
+      "kochi": 0.1005,
+      "fukuoka": 0.1011,
+      "saga": 0.1055,
+      "nagasaki": 0.1006,
+      "kumamoto": 0.1008,
+      "oita": 0.1008,
+      "miyazaki": 0.0977,
+      "kagoshima": 0.1013,
+      "okinawa": 0.0944
+    },
+    "nursing_rate": 0.0162,
+    "support_from": "2026-04-01",
+    "child_support_rate": 0.0023,
+    "employment_from": "2026-04-01",
+    "employment_employee_rates": {
+      "general": 0.005,
+      "agriculture_forestry_fisheries_sake": 0.006,
+      "construction": 0.006
+    },
+    "pension_cap_september": {
+      "2027": 680000,
+      "2028": 710000,
+      "2029": 750000
+    }
+  }
 }

@@ -14,3 +14,7 @@ export function formatAmount(value: number): string {
 export function formatInteger(value: number): string {
     return integerFormatter.format(value);
 }
+
+export function formatSigned(value: number): string {
+    return (value >= 0.05 ? '+' : '') + formatAmount(Math.abs(value) < 0.05 ? 0 : value);
+}

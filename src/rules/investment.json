@@ -1,5 +1,5 @@
 {
-  "version": "2026-02-18",
+  "version": "2026-12-21",
   "currency": "JPY",
   "unit": "yen",
   "nisa": {
@@ -24,10 +24,14 @@
       "public_servant": 20000,
       "dependent_spouse": 23000
     },
-    "combined_company_pension_cap": 55000
+    "combined_company_pension_cap": 55000,
+    "age_limit": 65,
+    "reform": { "effective_from": "2026-12-01", "age_limit": 70, "self_employed": 75000, "employee_combined": 62000 }
   },
   "sources": [
-    "https://www.fsa.go.jp/policy/nisa2/about/nisa/index.html",
-    "https://www.ideco-koushiki.jp/guide/"
+    "https://www.fsa.go.jp/policy/nisa2/know/",
+    "https://www.ideco-koushiki.jp/guide/",
+    "https://www.ideco-koushiki.jp/library/2022kaisei/",
+    "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/nenkin/nenkin/kyoshutsu/2025kaisei.html"
   ]
 }

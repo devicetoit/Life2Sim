@@ -41,7 +41,7 @@ export const withPolicyDefaults = (data: ProjectData): ProjectData => {
         enabled: true
     };
     if (
-        (mergedPolicy.nationalHealthInsurancePerMemberYen === undefined || mergedPolicy.nationalHealthInsurancePerMemberYen === null)
+        data.settings.policy?.nationalHealthInsurancePerMemberYen == null
         && mergedPolicy.nationalHealthInsuranceAnnualYen !== undefined
     ) {
         mergedPolicy.nationalHealthInsurancePerMemberYen = mergedPolicy.nationalHealthInsuranceAnnualYen;

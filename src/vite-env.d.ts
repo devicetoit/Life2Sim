@@ -1,10 +1,4 @@
 /// <reference types="vite/client" />
 
-interface ImportMetaEnv {
-    readonly VITE_SUPABASE_URL: string;
-    readonly VITE_SUPABASE_ANON_KEY: string;
-}
-
-interface ImportMeta {
-    readonly env: ImportMetaEnv;
-}
+declare const __LIFE2SIM_CLOUD__: { url: string; key: string } | null;
+declare const __LIFE2SIM_PROMPT__: string;

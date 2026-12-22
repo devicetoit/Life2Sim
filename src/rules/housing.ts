@@ -1,0 +1,27 @@
+import type { Housing, ProjectData } from '../types';
+
+// New builds only. Unverified transitional exceptions require a manual override.
+// https://www.mlit.go.jp/page/content/001975596.pdf#page=5
+// https://www.mlit.go.jp/report/press/content/001975751.pdf
+// https://www.mlit.go.jp/jutakukentiku/house/jutakukentiku_house_tk2_000017.html
+export function mortgagePreset({ people, housing }: ProjectData) {
+    const self = people.find(person => person.relation === 'self')!;
+    const year = self.birthYear + housing.purchaseAge;
+    const spouse = people.find(p => p.relation === 'spouse');
+    const young = spouse && spouse.birthYear <= year && (housing.purchaseAge < 40 || year - spouse.birthYear < 40);
+    const parent = people.some(p => p.relation === 'child' && year >= p.birthYear && year - p.birthYear <= 18);
+    const bonus = !!young || parent;
+    const supported = year >= 2024 && year <= 2030;
+    const category = housing.mortgageTaxCreditHousingCategory ?? 'energy_saving';
+    const limits = {
+        certified: bonus ? 5000 : 4500, zeh: bonus ? 4500 : 3500,
+        energy_saving: year >= 2028 ? 0 : year >= 2026 ? (bonus ? 3000 : 2000) : (bonus ? 4000 : 3000),
+        other: 0
+    };
+    const limit = supported ? limits[category] : 0;
+    const preset: Partial<Housing> = {
+        mortgageTaxCreditRate: 0.7, mortgageTaxCreditYears: limit ? 13 : 0,
+        mortgageTaxCreditMaxLoanBalance: limit, mortgageTaxCreditResidentTaxCapYen: 97500
+    };
+    return { year, bonus, supported, preset };
+}

@@ -1,5 +1,5 @@
 {
-  "version": "2026-02-18",
+  "version": "2026-12-21",
   "currency": "JPY",
   "unit": "yen",
   "income_tax": {
@@ -12,7 +12,17 @@
       { "up_to": 39999000, "rate": 0.4, "deduction": 2796000 },
       { "up_to": null, "rate": 0.45, "deduction": 4796000 }
     ],
-    "reconstruction_surtax_rate": 0.021
+    "reconstruction_surtax_rate": 0.021,
+    "additional_rates": [
+      { "from": 2027, "defense": 0.01, "reconstruction": 0.011 },
+      { "from": 2048, "defense": 0.01, "reconstruction": 0 }
+    ],
+    "basic_deduction_limits": [ 1320000, 3360000, 4890000, 6550000, 23500000 ],
+    "reforms": [
+      { "from": 2025, "basic": [ 950000, 880000, 680000, 630000, 580000 ], "salary_min": 650000, "dependent": 580000 },
+      { "from": 2026, "basic": [ 1040000, 1040000, 1040000, 670000, 620000 ], "salary_min": 740000, "dependent": 620000 },
+      { "from": 2028, "basic": [ 990000, 620000, 620000, 620000, 620000 ], "salary_min": 690000, "dependent": 620000 }
+    ]
   },
   "basic_deduction": [
     { "max_total_income": 24000000, "amount": 480000 },
@@ -21,12 +31,20 @@
     { "max_total_income": null, "amount": 0 }
   ],
   "salary_income_deduction": {
+    "rounding_from": 2025,
+    "rounding_step": 4000,
+    "special_2026_2027": [
+      { "from": 2191000, "income": 1451000 },
+      { "from": 2193000, "income": 1453000 },
+      { "from": 2196000, "income": 1456000 }
+    ],
+    "dependent_adjustment": { "from": 2020, "threshold": 8500000, "ceiling": 10000000, "rate": 0.1 },
     "bands": [
       { "up_to": 1625000, "type": "fixed", "fixed_amount": 550000 },
       { "up_to": 1800000, "type": "rate_plus", "rate": 0.4, "offset": -100000 },
       { "up_to": 3600000, "type": "rate_plus", "rate": 0.3, "offset": 80000 },
       { "up_to": 6600000, "type": "rate_plus", "rate": 0.2, "offset": 440000 },
-      { "up_to": 8500000, "type": "rate_plus", "rate": 0.1, "offset": 110000 },
+      { "up_to": 8500000, "type": "rate_plus", "rate": 0.1, "offset": 1100000 },
       { "up_to": null, "type": "fixed", "fixed_amount": 1950000 }
     ]
   },
@@ -34,18 +52,18 @@
     "under_65": {
       "bands": [
         { "up_to": 1300000, "type": "fixed", "fixed_amount": 600000 },
-        { "up_to": 4100000, "type": "rate_plus", "rate": 0.75, "offset": -275000 },
-        { "up_to": 7700000, "type": "rate_plus", "rate": 0.85, "offset": -685000 },
-        { "up_to": 10000000, "type": "rate_plus", "rate": 0.95, "offset": -1455000 },
+        { "up_to": 4100000, "type": "rate_plus", "rate": 0.25, "offset": 275000 },
+        { "up_to": 7700000, "type": "rate_plus", "rate": 0.15, "offset": 685000 },
+        { "up_to": 10000000, "type": "rate_plus", "rate": 0.05, "offset": 1455000 },
         { "up_to": null, "type": "fixed", "fixed_amount": 1955000 }
       ]
     },
     "age_65_and_over": {
       "bands": [
         { "up_to": 3300000, "type": "fixed", "fixed_amount": 1100000 },
-        { "up_to": 4100000, "type": "rate_plus", "rate": 0.75, "offset": -275000 },
-        { "up_to": 7700000, "type": "rate_plus", "rate": 0.85, "offset": -685000 },
-        { "up_to": 10000000, "type": "rate_plus", "rate": 0.95, "offset": -1455000 },
+        { "up_to": 4100000, "type": "rate_plus", "rate": 0.25, "offset": 275000 },
+        { "up_to": 7700000, "type": "rate_plus", "rate": 0.15, "offset": 685000 },
+        { "up_to": 10000000, "type": "rate_plus", "rate": 0.05, "offset": 1455000 },
         { "up_to": null, "type": "fixed", "fixed_amount": 1955000 }
       ]
     }
@@ -55,12 +73,30 @@
     "prefectural_rate": 0.04,
     "municipal_rate": 0.06,
     "per_capita_yen_default": 4000,
-    "forest_environment_tax_yen_default": 1000
+    "forest_environment_tax_yen_default": 1000,
+    "basic_deduction": [ 430000, 290000, 150000, 0 ],
+    "single_exemption_yen": 450000
   },
   "sources": [
+    "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2025/pdf/Q/Q17.pdf",
+    "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/Q/Q17.pdf",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1411.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1130.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1211-1.htm",
     "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm",
     "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1199.htm",
     "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm",
-    "https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/ich_ich.html"
+    "https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/ich_ich.html",
+    "https://www.nta.go.jp/publication/pamph/gensen/2026kaisei.pdf",
+    "https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/pdf/r08/zeigakuhyo.pdf",
+    "https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/shotokukoujoR8.html",
+    "https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/faq/answer21.html",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1191.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1195.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1177.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1145.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1155.htm",
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1135.htm"
   ]
 }

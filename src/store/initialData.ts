@@ -71,7 +71,7 @@ export const initialData: ProjectData = {
         allDiseaseType: 'なし',
         maintenanceCost: 15,
         rentalCost: 10.0,
-        mortgageTaxCreditEnabled: true,
+        mortgageTaxCreditEnabled: false,
         mortgageTaxCreditHousingCategory: 'energy_saving',
         mortgageTaxCreditRate: 0.7,
         mortgageTaxCreditYears: 13,

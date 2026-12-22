@@ -1,397 +1,170 @@
-import taxRules from './tax.json';
-import socialInsuranceRules from './social_insurance.json';
-import pensionRules from './pension.json';
-import investmentRules from './investment.json';
+import type { SimulationSettings } from '../types';
+import tax from './tax.json';
+import pension from './pension.json';
+import investment from './investment.json';
+import { socialPremiumYen } from './socialInsurance';
 
-export type IdecoCategory =
-    | 'self_employed'
-    | 'company_employee_no_corporate_pension'
-    | 'company_employee_with_corporate_pension'
-    | 'public_servant'
-    | 'dependent_spouse';
+export type PolicyContext = NonNullable<SimulationSettings['policy']>;
+export type IdecoCategory = NonNullable<PolicyContext['idecoCategory']>;
+const YEN = 10000;
+const reformFor = (year: number) => tax.income_tax.reforms.filter(row => row.from <= year).at(-1);
+export const dependentLimit = (year: number) => (reformFor(year)?.dependent ?? 480000) / YEN;
 
-export interface PolicyContext {
-    healthInsuranceRegion?: string;
-    employmentInsuranceBusinessType?: 'general' | 'agriculture_forestry_fisheries_sake' | 'construction';
-    residentTaxPerCapitaYen?: number;
-    residentTaxPerCapitaExtraYen?: number;
-    investmentTaxRate?: number;
-    nisaLifetimeLimitManYen?: number;
-    nisaLifetimeUsedManYen?: number;
-    salaryBonusRatio?: number;
-    bonusPaymentsPerYear?: number;
-    socialInsuranceModel?: 'employee' | 'national';
-    nationalHealthInsuranceHouseholdBaseYen?: number;
-    nationalHealthInsurancePerMemberYen?: number;
-    nationalHealthInsuranceAnnualYen?: number;
-    nationalPensionMonthlyYen?: number;
-    nationalPensionStartAge?: number;
-    nationalPensionEndAge?: number;
-    autoSpouseDeductionEnabled?: boolean;
-    autoDependentDeductionEnabled?: boolean;
-    retirementYearsOfService?: number;
-    deductionSpouseYen?: number;
-    deductionMedicalYen?: number;
-    deductionOtherYen?: number;
-    lifeInsuranceGeneralPremiumYen?: number;
-    lifeInsuranceMedicalPremiumYen?: number;
-    lifeInsurancePensionPremiumYen?: number;
-    earthquakeInsurancePremiumYen?: number;
-    hometownDonationYen?: number;
-    publicPensionAutoCalculationEnabled?: boolean;
-    publicPensionClaimAge?: number;
-    idecoCategory?: IdecoCategory;
+export function basicDeductionYen(income: number, year: number, resident = false) {
+    const reform = reformFor(year);
+    const index = tax.income_tax.basic_deduction_limits.findIndex(limit => income <= limit);
+    if (!resident && reform && index >= 0) return reform.basic[index];
+    const band = tax.basic_deduction.findIndex(b => b.max_total_income === null || income <= b.max_total_income);
+    return resident ? tax.resident_tax.basic_deduction[band] : tax.basic_deduction[band].amount;
 }
 
-const MAN_YEN_TO_YEN = 10000;
-const FULL_BASIC_PENSION_COVERAGE_MONTHS = 480;
-const EMPLOYEE_PENSION_ACCRUAL_RATE = 0.005481;
-const floorToUnit = (value: number, unit: number): number => Math.floor(value / unit) * unit;
-const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
-
-const getBasicDeductionYen = (totalIncomeYen: number): number => {
-    for (const band of taxRules.basic_deduction) {
-        if (band.max_total_income === null || totalIncomeYen <= band.max_total_income) {
-            return band.amount;
-        }
-    }
-    return 0;
-};
-
-const getSalaryIncomeDeductionYen = (salaryIncomeYen: number): number => {
-    for (const band of taxRules.salary_income_deduction.bands) {
-        if (band.up_to === null || salaryIncomeYen <= band.up_to) {
-            if (band.type === 'fixed') {
-                return band.fixed_amount ?? 0;
-            }
-            return salaryIncomeYen * (band.rate ?? 0) + (band.offset ?? 0);
-        }
-    }
-    return 0;
-};
-
-const getPublicPensionDeductionYen = (publicPensionIncomeYen: number, age: number): number => {
-    const deductionRules = age >= 65
-        ? taxRules.public_pension_deduction.age_65_and_over
-        : taxRules.public_pension_deduction.under_65;
-
-    for (const band of deductionRules.bands) {
-        if (band.up_to === null || publicPensionIncomeYen <= band.up_to) {
-            if (band.type === 'fixed') {
-                return Math.min(publicPensionIncomeYen, band.fixed_amount ?? 0);
-            }
-            const deduction = publicPensionIncomeYen * (band.rate ?? 0) + (band.offset ?? 0);
-            return Math.max(0, Math.min(publicPensionIncomeYen, deduction));
-        }
-    }
-    return 0;
-};
-
-const getIncomeTaxBaseYen = (taxableIncomeYen: number): number => {
-    if (taxableIncomeYen <= 0) return 0;
-    for (const bracket of taxRules.income_tax.brackets) {
-        if (bracket.up_to === null || taxableIncomeYen <= bracket.up_to) {
-            return taxableIncomeYen * bracket.rate - bracket.deduction;
-        }
-    }
-    return 0;
-};
-
-const getRetirementIncomeDeductionYen = (yearsOfService: number): number => {
-    const years = Math.max(1, Math.floor(yearsOfService));
-    if (years <= 20) {
-        return Math.max(800000, years * 400000);
-    }
-    return 8000000 + ((years - 20) * 700000);
-};
-
-const getNewLifeInsuranceDeductionPartYen = (annualPremiumYen: number): number => {
-    const premium = Math.max(0, annualPremiumYen);
-    if (premium <= 20000) return premium;
-    if (premium <= 40000) return (premium / 2) + 10000;
-    if (premium <= 80000) return (premium / 4) + 20000;
-    return 40000;
-};
-
-const getLifeInsuranceDeductionYen = (context?: PolicyContext): number => {
-    const general = getNewLifeInsuranceDeductionPartYen(context?.lifeInsuranceGeneralPremiumYen ?? 0);
-    const medical = getNewLifeInsuranceDeductionPartYen(context?.lifeInsuranceMedicalPremiumYen ?? 0);
-    const pension = getNewLifeInsuranceDeductionPartYen(context?.lifeInsurancePensionPremiumYen ?? 0);
-    return Math.min(120000, general + medical + pension);
-};
-
-const getEarthquakeInsuranceDeductionYen = (context?: PolicyContext): number => {
-    const premium = Math.max(0, context?.earthquakeInsurancePremiumYen ?? 0);
-    if (premium <= 50000) return premium;
-    return 50000;
-};
-
-export const estimateIncomeAmountManYen = (params: {
+interface IncomeInput {
+    year?: number;
+    age: number;
+    hasYoungDependent?: boolean;
     annualSalaryIncomeManYen: number;
     annualPublicPensionIncomeManYen: number;
-    age: number;
-}): number => {
-    const annualSalaryIncomeYen = Math.max(0, params.annualSalaryIncomeManYen * MAN_YEN_TO_YEN);
-    const annualPublicPensionIncomeYen = Math.max(0, params.annualPublicPensionIncomeManYen * MAN_YEN_TO_YEN);
-    const salaryIncomeAmountYen = Math.max(0, annualSalaryIncomeYen - getSalaryIncomeDeductionYen(annualSalaryIncomeYen));
-    const pensionIncomeAmountYen = Math.max(0, annualPublicPensionIncomeYen - getPublicPensionDeductionYen(annualPublicPensionIncomeYen, params.age));
-    return (salaryIncomeAmountYen + pensionIncomeAmountYen) / MAN_YEN_TO_YEN;
-};
+}
 
-const estimateRetirementTaxYen = (params: {
-    retirementIncomeYen: number;
-    yearsOfService: number;
-    residentTaxRate?: number;
-}): number => {
-    const incomeYen = Math.max(0, params.retirementIncomeYen);
-    if (incomeYen <= 0) return 0;
-    const deductionYen = getRetirementIncomeDeductionYen(params.yearsOfService);
-    const taxableRetirementIncomeYen = Math.max(0, (incomeYen - deductionYen) / 2);
-    const incomeTaxBaseYen = Math.max(0, getIncomeTaxBaseYen(taxableRetirementIncomeYen));
-    const reconstructionTaxYen = incomeTaxBaseYen * taxRules.income_tax.reconstruction_surtax_rate;
-    const residentTaxYen = taxableRetirementIncomeYen * (params.residentTaxRate ?? taxRules.resident_tax.standard_income_levy_rate);
-    return incomeTaxBaseYen + reconstructionTaxYen + residentTaxYen;
-};
-
-const estimateEmployeeSocialInsuranceYen = (params: {
-    annualSalaryIncomeYen: number;
-    age: number;
-    context?: PolicyContext;
-}): number => {
-    if (params.context?.socialInsuranceModel === 'national') {
-        const nationalPensionMonthlyYen = Math.max(0, params.context?.nationalPensionMonthlyYen ?? 0);
-        const pensionStartAge = Math.max(0, Math.floor(params.context?.nationalPensionStartAge ?? 20));
-        const pensionEndAge = Math.max(pensionStartAge, Math.floor(params.context?.nationalPensionEndAge ?? 59));
-        const nationalPensionYen =
-            params.age >= pensionStartAge && params.age <= pensionEndAge
-                ? nationalPensionMonthlyYen * 12
-                : 0;
-        return nationalPensionYen;
+function wageIncome(salary: number, year: number) {
+    const rules = tax.salary_income_deduction;
+    const minimum = reformFor(year)?.salary_min ?? 0;
+    if (salary < minimum + 1000) return 0;
+    if (year === 2026 || year === 2027) {
+        if (salary < 2200000) return rules.special_2026_2027.filter(b => b.from <= salary).at(-1)?.income ?? salary - minimum;
     }
-
-    const annualIncomeYen = params.annualSalaryIncomeYen;
-    if (annualIncomeYen <= 0) return 0;
-    const region = params.context?.healthInsuranceRegion || socialInsuranceRules.health_insurance.default_region;
-    const healthRateTotal = socialInsuranceRules.health_insurance.rates_by_region[region as keyof typeof socialInsuranceRules.health_insurance.rates_by_region]
-        ?? socialInsuranceRules.health_insurance.rates_by_region[socialInsuranceRules.health_insurance.default_region as keyof typeof socialInsuranceRules.health_insurance.rates_by_region];
-    const healthEmployeeRate = healthRateTotal * socialInsuranceRules.health_insurance.employee_share_ratio;
-    const bonusRatio = clamp(params.context?.salaryBonusRatio ?? 0, 0, 0.9);
-    const bonusPaymentsPerYear = Math.max(1, Math.floor(params.context?.bonusPaymentsPerYear ?? 2));
-    const annualBonusYen = annualIncomeYen * bonusRatio;
-    const annualBaseSalaryYen = annualIncomeYen - annualBonusYen;
-    const monthlyBaseSalaryYen = annualBaseSalaryYen / 12;
-
-    const healthMonthlyRule = socialInsuranceRules.health_insurance.standard_monthly_remuneration;
-    const healthStandardMonthlyYen = clamp(
-        floorToUnit(monthlyBaseSalaryYen, healthMonthlyRule.rounding_unit),
-        healthMonthlyRule.min,
-        healthMonthlyRule.max
-    );
-    const healthMonthlyPremiumYen = healthStandardMonthlyYen * healthEmployeeRate * 12;
-    const healthBonusPremiumYen = Math.min(annualBonusYen, socialInsuranceRules.health_insurance.standard_bonus.annual_cap) * healthEmployeeRate;
-
-    const nursingRule = socialInsuranceRules.nursing_care_insurance;
-    const nursingEmployeeRate =
-        params.age >= nursingRule.applicable_age_min && params.age <= nursingRule.applicable_age_max
-            ? nursingRule.rate * nursingRule.employee_share_ratio
-            : 0;
-    const nursingMonthlyPremiumYen = healthStandardMonthlyYen * nursingEmployeeRate * 12;
-    const nursingBonusPremiumYen = Math.min(annualBonusYen, socialInsuranceRules.health_insurance.standard_bonus.annual_cap) * nursingEmployeeRate;
-
-    const pensionEmployeeRate =
-        params.age < 70
-            ? socialInsuranceRules.employee_pension_insurance.rate * socialInsuranceRules.employee_pension_insurance.employee_share_ratio
-            : 0;
-    const pensionMonthlyRule = socialInsuranceRules.employee_pension_insurance.standard_monthly_remuneration;
-    const pensionStandardMonthlyYen = clamp(
-        floorToUnit(monthlyBaseSalaryYen, pensionMonthlyRule.rounding_unit),
-        pensionMonthlyRule.min,
-        pensionMonthlyRule.max
-    );
-    const pensionMonthlyPremiumYen = pensionStandardMonthlyYen * pensionEmployeeRate * 12;
-    const bonusPerPaymentYen = annualBonusYen / bonusPaymentsPerYear;
-    const pensionBonusPremiumYen = Math.min(bonusPerPaymentYen, socialInsuranceRules.employee_pension_insurance.standard_bonus.per_payment_cap) * bonusPaymentsPerYear * pensionEmployeeRate;
-
-    const businessType = params.context?.employmentInsuranceBusinessType || socialInsuranceRules.employment_insurance.default_business_type;
-    const employmentEmployeeRate =
-        socialInsuranceRules.employment_insurance.rates[businessType as keyof typeof socialInsuranceRules.employment_insurance.rates]?.employee_rate
-        ?? socialInsuranceRules.employment_insurance.rates.general.employee_rate;
-    const employmentInsuranceYen = annualIncomeYen * employmentEmployeeRate;
-
-    const annualSocialInsuranceYen =
-        healthMonthlyPremiumYen +
-        healthBonusPremiumYen +
-        nursingMonthlyPremiumYen +
-        nursingBonusPremiumYen +
-        pensionMonthlyPremiumYen +
-        pensionBonusPremiumYen +
-        employmentInsuranceYen;
-
-    return annualSocialInsuranceYen;
-};
-
-export const estimateAnnualTaxAndSocialInsurance = (params: {
-    annualSalaryIncomeManYen: number;
-    annualPublicPensionIncomeManYen: number;
-    annualRetirementIncomeManYen?: number;
-    age: number;
-    additionalDeductionYen?: number;
-    retirementYearsOfService?: number;
-    mortgageTaxCredit?: {
-        yearEndLoanBalanceManYen: number;
-        creditRatePercent?: number;
-        maxLoanBalanceManYen?: number;
-        residentTaxCapYen?: number;
-    };
-    additionalTaxCreditYen?: number;
-    context?: PolicyContext;
-}): { annualTaxManYen: number; annualSocialInsuranceManYen: number } => {
-    const annualSalaryIncomeYen = params.annualSalaryIncomeManYen * MAN_YEN_TO_YEN;
-    const annualPublicPensionIncomeYen = params.annualPublicPensionIncomeManYen * MAN_YEN_TO_YEN;
-    const annualRetirementIncomeYen = (params.annualRetirementIncomeManYen ?? 0) * MAN_YEN_TO_YEN;
-
-    const salaryIncomeAmountYen = Math.max(0, annualSalaryIncomeYen - getSalaryIncomeDeductionYen(annualSalaryIncomeYen));
-    const pensionIncomeAmountYen = Math.max(0, annualPublicPensionIncomeYen - getPublicPensionDeductionYen(annualPublicPensionIncomeYen, params.age));
-    const totalIncomeAmountYen = salaryIncomeAmountYen + pensionIncomeAmountYen;
-
-    const annualSocialInsuranceYen = estimateEmployeeSocialInsuranceYen({
-        annualSalaryIncomeYen,
-        age: params.age,
-        context: params.context
-    });
-    const additionalDeductionsYen =
-        Math.max(0, params.additionalDeductionYen ?? 0) +
-        getLifeInsuranceDeductionYen(params.context) +
-        getEarthquakeInsuranceDeductionYen(params.context);
-    const basicDeductionYen = getBasicDeductionYen(totalIncomeAmountYen);
-    const taxableIncomeYen = Math.max(0, totalIncomeAmountYen - basicDeductionYen - additionalDeductionsYen - annualSocialInsuranceYen);
-
-    const incomeTaxBaseYen = Math.max(0, getIncomeTaxBaseYen(taxableIncomeYen));
-    const reconstructionTaxYen = incomeTaxBaseYen * taxRules.income_tax.reconstruction_surtax_rate;
-    const residentTaxPerCapitaYen =
-        (params.context?.residentTaxPerCapitaYen
-            ?? (taxRules.resident_tax.per_capita_yen_default + taxRules.resident_tax.forest_environment_tax_yen_default))
-        + Math.max(0, params.context?.residentTaxPerCapitaExtraYen ?? 0);
-    const residentTaxYen = taxableIncomeYen * taxRules.resident_tax.standard_income_levy_rate + residentTaxPerCapitaYen;
-
-    const mortgageTaxCreditYen = (() => {
-        if (!params.mortgageTaxCredit) return 0;
-        const cappedLoanBalanceManYen = Math.max(
-            0,
-            Math.min(
-                params.mortgageTaxCredit.yearEndLoanBalanceManYen,
-                params.mortgageTaxCredit.maxLoanBalanceManYen ?? 0
-            )
-        );
-        const creditRate = Math.max(0, params.mortgageTaxCredit.creditRatePercent ?? 0) / 100;
-        return cappedLoanBalanceManYen * MAN_YEN_TO_YEN * creditRate;
-    })();
-
-    const incomeTaxWithReconstructionYen = incomeTaxBaseYen + reconstructionTaxYen;
-    const appliedToIncomeTaxYen = Math.min(incomeTaxWithReconstructionYen, mortgageTaxCreditYen);
-    const remainingMortgageCreditYen = Math.max(0, mortgageTaxCreditYen - appliedToIncomeTaxYen);
-    const appliedToResidentTaxYen = Math.min(
-        residentTaxYen,
-        remainingMortgageCreditYen,
-        Math.max(0, params.mortgageTaxCredit?.residentTaxCapYen ?? 0)
-    );
-
-    const retirementTaxYen = estimateRetirementTaxYen({
-        retirementIncomeYen: annualRetirementIncomeYen,
-        yearsOfService: Math.max(1, Math.floor(params.retirementYearsOfService ?? params.context?.retirementYearsOfService ?? 30)),
-        residentTaxRate: taxRules.resident_tax.standard_income_levy_rate
-    });
-    const annualTaxYen =
-        (incomeTaxWithReconstructionYen - appliedToIncomeTaxYen) +
-        (residentTaxYen - appliedToResidentTaxYen) +
-        retirementTaxYen;
-    const annualTaxAfterCreditsYen = Math.max(0, annualTaxYen - Math.max(0, params.additionalTaxCreditYen ?? 0));
-
-    return {
-        annualTaxManYen: annualTaxAfterCreditsYen / MAN_YEN_TO_YEN,
-        annualSocialInsuranceManYen: annualSocialInsuranceYen / MAN_YEN_TO_YEN
-    };
-};
-
-export const estimateSalaryTaxAndSocialInsurance = (params: {
-    annualIncomeManYen: number;
-    age: number;
-    additionalDeductionYen?: number;
-    context?: PolicyContext;
-}): { annualTaxManYen: number; annualSocialInsuranceManYen: number } => {
-    return estimateAnnualTaxAndSocialInsurance({
-        annualSalaryIncomeManYen: params.annualIncomeManYen,
-        annualPublicPensionIncomeManYen: 0,
-        age: params.age,
-        additionalDeductionYen: params.additionalDeductionYen,
-        context: params.context
-    });
-};
-
-export const getOldAgeBasicPensionAnnualManYen = (): number => {
-    return pensionRules.old_age_basic_pension.annual_amount / MAN_YEN_TO_YEN;
-};
-
-export const getPensionClaimAdjustmentFactor = (claimAge: number): number => {
-    const defaultClaimAge = pensionRules.old_age_basic_pension.default_claim_age;
-    const monthDiff = (claimAge - defaultClaimAge) * 12;
-
-    if (monthDiff < 0) {
-        const reduction = Math.min(Math.abs(monthDiff) * pensionRules.early_claim_adjustment.monthly_rate, pensionRules.early_claim_adjustment.max_reduction);
-        return 1 - reduction;
+    if (year === 2025 && salary < 1900000) return salary - minimum;
+    if (year >= rules.rounding_from && salary >= (year === 2025 ? 1900000 : 2200000) && salary < 6600000) {
+        const quarters = Math.floor(salary / rules.rounding_step);
+        return salary < 3600000 ? quarters * 2800 - 80000 : quarters * 3200 - 440000;
     }
+    const band = rules.bands.find(b => b.up_to === null || salary <= b.up_to)!;
+    const deduction = Math.max(minimum, band.fixed_amount ?? salary * (band.rate ?? 0) + (band.offset ?? 0));
+    return Math.max(0, salary - deduction);
+}
 
-    if (monthDiff > 0) {
-        const increase = Math.min(monthDiff * pensionRules.deferred_claim_adjustment.monthly_rate, pensionRules.deferred_claim_adjustment.max_increase);
-        return 1 + increase;
-    }
+function incomeYen(input: IncomeInput) {
+    const year = input.year ?? 2025;
+    const salary = Math.max(0, Math.round(input.annualSalaryIncomeManYen * YEN));
+    const publicPension = Math.max(0, Math.round(input.annualPublicPensionIncomeManYen * YEN));
+    const rule = tax.salary_income_deduction.dependent_adjustment;
+    const familyAdjustment = year >= rule.from && input.hasYoungDependent
+        ? Math.ceil(Math.max(0, Math.min(rule.ceiling, salary) - rule.threshold) * rule.rate) : 0;
+    const wages = wageIncome(salary, year) - familyAdjustment;
+    const pensionBands = input.age >= 65 ? tax.public_pension_deduction.age_65_and_over : tax.public_pension_deduction.under_65;
+    const band = pensionBands.bands.find(b => b.up_to === null || publicPension <= b.up_to)!;
+    const pensionDeduction = band.fixed_amount ?? publicPension * (band.rate ?? 0) + (band.offset ?? 0);
+    const reduction = wages > 20000000 ? 200000 : wages > 10000000 ? 100000 : 0;
+    const pensionIncome = Math.max(0, publicPension - pensionDeduction + reduction);
+    const adjustment = Math.max(0, Math.min(100000, wages) + Math.min(100000, pensionIncome) - 100000);
+    return Math.round(wages + pensionIncome - adjustment);
+}
 
-    return 1;
-};
+export const estimateIncomeAmountManYen = (input: IncomeInput) => incomeYen(input) / YEN;
 
-export const getAdjustedBasicPensionAnnualManYen = (claimAge: number): number => {
-    return getOldAgeBasicPensionAnnualManYen() * getPensionClaimAdjustmentFactor(claimAge);
-};
+const roundedBase = (amount: number) => Math.max(0, Math.floor(amount / 1000) * 1000);
+function nationalTax(base: number) {
+    const bracket = tax.income_tax.brackets.find(b => b.up_to === null || base <= b.up_to)!;
+    return Math.max(0, base * bracket.rate - bracket.deduction);
+}
 
-export const estimateBasicPensionAnnualManYen = (params: {
-    claimAge: number;
-    coverageMonths: number;
-}): number => {
-    const coverageRatio = clamp(Math.max(0, params.coverageMonths) / FULL_BASIC_PENSION_COVERAGE_MONTHS, 0, 1);
-    return getAdjustedBasicPensionAnnualManYen(params.claimAge) * coverageRatio;
-};
+function retirementTax(gross: number, tenure: number, surtax: number) {
+    const deduction = tenure <= 20 ? Math.max(800000, tenure * 400000) : 8000000 + (tenure - 20) * 700000;
+    const taxable = roundedBase((gross - deduction) / 2);
+    return nationalTax(taxable) * (1 + surtax) + taxable * tax.resident_tax.standard_income_levy_rate;
+}
 
-export const estimateEmployeePensionAnnualManYen = (params: {
-    claimAge: number;
-    salaryHistoryAnnualManYen: number[];
-}): number => {
-    const baseAnnualManYen = params.salaryHistoryAnnualManYen.reduce((sum, annualSalaryManYen) => {
-        return sum + Math.max(0, annualSalaryManYen) * EMPLOYEE_PENSION_ACCRUAL_RATE;
+function insuranceDeduction(policy: PolicyContext, resident: boolean, enhanced: boolean) {
+    const life = [policy.lifeInsuranceGeneralPremiumYen, policy.lifeInsuranceMedicalPremiumYen,
+        policy.lifeInsurancePensionPremiumYen].reduce<number>((sum, premium = 0, index) => {
+        const threshold = resident ? 12000 : enhanced && index === 0 ? 30000 : 20000;
+        const offset = resident ? 14000 : threshold;
+        const deduction = Math.min(premium, (premium + threshold) / 2, premium / 4 + offset, offset * 2);
+        return sum + deduction;
     }, 0);
-    return baseAnnualManYen * getPensionClaimAdjustmentFactor(params.claimAge);
-};
+    const earthquake = Math.min(50000, policy.earthquakeInsurancePremiumYen ?? 0);
+    return Math.min(resident ? 70000 : 120000, life) + (resident ? earthquake / 2 : earthquake);
+}
 
-export const capContributionByPolicyRules = (params: {
-    contributionName: string;
-    annualContributionManYen: number;
-    isDcAsset: boolean;
+export interface MortgageCredit {
+    yearEndLoanBalanceManYen: number;
+    creditRatePercent?: number;
+    maxLoanBalanceManYen?: number;
+    residentTaxCapYen?: number;
+}
+
+interface TaxInput extends IncomeInput {
+    annualRetirementIncomeManYen?: number;
+    additionalDeductionYen?: number;
+    residentDeductionYen?: number;
+    retirementYearsOfService?: number;
+    mortgageTaxCredit?: MortgageCredit;
+    primary?: boolean;
     context?: PolicyContext;
-}): number => {
-    const name = params.contributionName.toLowerCase();
-    const annualContributionYen = params.annualContributionManYen * MAN_YEN_TO_YEN;
+}
 
-    if (name.includes('nisa')) {
-        const capYen = investmentRules.nisa.annual_limits.combined;
-        return Math.min(annualContributionYen, capYen) / MAN_YEN_TO_YEN;
-    }
+export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
+    const { context = {}, year = 2025, primary = true, mortgageTaxCredit: credit } = input;
+    const salary = input.annualSalaryIncomeManYen * YEN;
+    const income = incomeYen(input);
+    const social = socialPremiumYen(salary, input.age, year, context);
+    const enhanced = !!input.hasYoungDependent && (year === 2026 || year === 2027);
+    const taxableBase = (resident: boolean) => {
+        const extra = resident ? input.residentDeductionYen ?? input.additionalDeductionYen : input.additionalDeductionYen;
+        const premiums = primary ? insuranceDeduction(context, resident, enhanced) : 0;
+        return roundedBase(income - basicDeductionYen(income, year, resident) - (extra ?? 0) - social - premiums);
+    };
+    const taxable = taxableBase(false);
+    const additional = tax.income_tax.additional_rates.filter(r => r.from <= year).at(-1);
+    const surtax = additional ? additional.defense + additional.reconstruction : tax.income_tax.reconstruction_surtax_rate;
+    const national = nationalTax(taxable);
+    const exempt = income <= tax.resident_tax.single_exemption_yen;
+    const perCapita = exempt ? 0 : (context.residentTaxPerCapitaYen ?? 5000) + (context.residentTaxPerCapitaExtraYen ?? 0);
+    const local = exempt ? 0 : taxableBase(true) * tax.resident_tax.standard_income_levy_rate;
+    const mortgage = credit && income <= 20000000
+        ? Math.min(credit.yearEndLoanBalanceManYen, credit.maxLoanBalanceManYen ?? 0) * YEN * (credit.creditRatePercent ?? 0) / 100 : 0;
+    const localCredit = Math.min(local, Math.max(0, mortgage - national), taxable * 0.05, credit?.residentTaxCapYen ?? 0);
+    const afterMortgage = Math.max(0, national - mortgage) * (1 + surtax) + local - localCredit;
 
-    if (params.isDcAsset || name.includes('ideco') || name.includes('dc')) {
-        const category = params.context?.idecoCategory || 'company_employee_no_corporate_pension';
-        const monthlyCapYen = investmentRules.ideco.monthly_caps_by_category[category as keyof typeof investmentRules.ideco.monthly_caps_by_category]
-            ?? investmentRules.ideco.monthly_caps_by_category.company_employee_no_corporate_pension;
-        const annualCapYen = monthlyCapYen * 12;
-        return Math.min(annualContributionYen, annualCapYen) / MAN_YEN_TO_YEN;
-    }
+    // Annual approximation: basic tax relief plus the special resident credit, limited to 20% of the levy.
+    const donation = primary ? Math.max(0, (context.hometownDonationYen ?? 0) - 2000) : 0;
+    const incomeRelief = (national - nationalTax(Math.max(0, taxable - donation))) * (1 + surtax);
+    const basicRelief = Math.min(local, donation * 0.1);
+    const relief = Math.min(donation, afterMortgage, incomeRelief + basicRelief + local * 0.2);
+    const retirement = retirementTax((input.annualRetirementIncomeManYen ?? 0) * YEN,
+        input.retirementYearsOfService ?? context.retirementYearsOfService ?? 30, surtax);
+    return {
+        annualTaxManYen: (afterMortgage - relief + retirement + perCapita) / YEN,
+        annualSocialInsuranceManYen: social / YEN
+    };
+}
 
-    return params.annualContributionManYen;
-};
+export const pensionAmounts = (year: number) => pension.annual_amounts[year >= 2026 ? 1 : 0];
+export const getOldAgeBasicPensionAnnualManYen = (year = 2025) => pensionAmounts(year).basic / YEN;
+
+export function getPensionClaimAdjustmentFactor(claimAge: number) {
+    const monthDiff = (claimAge - pension.old_age_basic_pension.default_claim_age) * 12;
+    const early = pension.early_claim_adjustment;
+    const late = pension.deferred_claim_adjustment;
+    return monthDiff < 0 ? 1 - Math.min(-monthDiff * early.monthly_rate, early.max_reduction)
+        : 1 + Math.min(monthDiff * late.monthly_rate, late.max_increase);
+}
+
+export function estimateBasicPensionAnnualManYen(input: { year?: number; claimAge: number; coverageMonths: number }) {
+    return getOldAgeBasicPensionAnnualManYen(input.year) * getPensionClaimAdjustmentFactor(input.claimAge)
+        * Math.min(480, Math.max(0, input.coverageMonths)) / 480;
+}
+
+export function idecoAnnualLimit(year: number, context: PolicyContext, age = 35) {
+    const { monthly_caps_by_category: caps, reform, combined_company_pension_cap: combined } = investment.ideco;
+    const category = context.idecoCategory ?? 'company_employee_no_corporate_pension';
+    const other = context.otherPensionMonthlyYen ?? 0;
+    const shared = category === 'company_employee_with_corporate_pension' || category === 'public_servant';
+    if (age >= reform.age_limit) return 0;
+    const old = age >= investment.ideco.age_limit ? 0 : shared ? Math.min(caps[category], Math.max(0, combined - other)) : caps[category];
+    const next = category === 'dependent_spouse' ? caps[category]
+        : Math.max(0, (category === 'self_employed' ? reform.self_employed : reform.employee_combined) - other);
+    const [changeYear, changeMonth] = reform.effective_from.split('-').map(Number);
+    const months = year < changeYear ? 0 : year === changeYear ? 13 - changeMonth : 12;
+    return (old * (12 - months) + next * months) / YEN;
+}

@@ -21,6 +21,6 @@
         "noFallthroughCasesInSwitch": true
     },
     "include": [
-        "vite.config.ts"
+        "vite.config.ts", "src/lib/cloudConfig.ts", "supabase/*.test.ts"
     ]
 }

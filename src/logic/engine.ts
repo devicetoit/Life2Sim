@@ -52,7 +52,7 @@ function yearExpenses(data: ProjectData, age: number, year: number, dead: boolea
     let irregularExpense = 0, educationFundMaturity = 0, surrenderValue = 0;
     const events: string[] = [];
     if (age === settings.deathAge && dead) events.push('世帯主の死亡');
-    if (!renting && age === housing.purchaseAge) events.push('住宅購入');
+    if (!renting && !housing.owned && age === housing.purchaseAge) events.push('住宅購入');
     for (const event of data.events) {
         const hit = event.type === 'one_time' ? age === event.startAge
             : age >= event.startAge && age <= (event.endAge ?? Infinity)

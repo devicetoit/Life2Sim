@@ -56,6 +56,8 @@ export function changePeriod(data: ProjectData, field: 'startAge' | 'baseYear' |
     } else settings.endAge = value;
     return {
         ...data, settings,
+        // A home owned from the start stays tied to the first year.
+        housing: data.housing.owned ? { ...data.housing, purchaseAge: settings.startAge } : data.housing,
         people: field === 'birthYear' ? data.people.map(p => p === self ? { ...p, birthYear: value } : p) : data.people
     };
 }

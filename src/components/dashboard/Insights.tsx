@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react';
+import { Lightbulb, Scale } from 'lucide-react';
+import type { AnnualResult, ProjectData } from '../../types';
+import { explain, improvements, type Idea } from '../../lib/insights';
+import { formatInteger, formatSigned } from '../../lib/format';
+
+interface Props {
+    data: ProjectData;
+    results: AnnualResult[];
+    comparing: boolean;
+    tryIdea: (idea: Idea) => void;
+}
+
+const man = (value: number) => formatInteger(value) + '万円';
+
+function Flow({ title, items, max }: { title: string; items: { label: string; value: number }[]; max: number }) {
+    const total = items.reduce((sum, i) => sum + i.value, 0);
+    return <div>
+        <h4>{title}<strong>{man(total)}</strong></h4>
+        <dl>{items.map(({ label, value }) => <div key={label}>
+            <dt>{label}</dt><dd>{man(value)}</dd>
+            <span className="flow-bar" aria-hidden><i style={{ width: value / max * 100 + '%' }} /></span>
+        </div>)}</dl>
+    </div>;
+}
+
+function Reasons({ results }: { results: AnnualResult[] }) {
+    const { incoming, outgoing, peak, last, retired } = explain(results);
+    const max = Math.max(1, ...incoming.map(i => i.value), ...outgoing.map(i => i.value));
+    const gap = retired && retired.income - retired.spending;
+    return <section className="insight" aria-labelledby="reasons-title">
+        <h2 id="reasons-title"><Scale size={18} />この結果になる理由</h2>
+        <ul>
+            <li>{peak === last ? '資産は' + last.age + '歳の時点で最も多くなります。'
+                : '資産は' + peak.age + '歳の' + man(peak.assets.total) + 'が最も多く、' + last.age + '歳には' + man(last.assets.total) + 'になります。'}</li>
+            {retired && gap != null && <li>給与がなくなる本人{retired.age}歳からは、年平均の収入{man(retired.income)}に対して支出が{man(retired.spending)}。
+                {gap < 0 ? '毎年平均' + man(-gap) + 'を資産から補います。' + (retired.returns > -gap ? 'ただし運用益が年平均' + man(retired.returns) + 'あり、不足を上回ります。' : '') : '収入の範囲に収まります。'}</li>}
+        </ul>
+        <div className="flows">
+            <Flow title="入るお金" items={incoming} max={max} />
+            <Flow title="出るお金" items={outgoing} max={max} />
+        </div>
+        <p className="hint">全期間の合計です。入るお金から出るお金を引くと、{last.age}歳の資産{man(last.assets.total)}になります。</p>
+    </section>;
+}
+
+function Ideas({ data, results, comparing, tryIdea }: Props) {
+    const [found, setFound] = useState<{ results: AnnualResult[] } & ReturnType<typeof improvements>>();
+    useEffect(() => {
+        // Wait for a pause in typing because every idea runs the whole projection.
+        const timer = setTimeout(() => setFound({ results, ...improvements(data, results) }), 300);
+        return () => clearTimeout(timer);
+    }, [data, results]);
+    const current = found?.results === results;
+    const lastAge = results[results.length - 1].age;
+
+    const effect = (shortage?: number) => {
+        if (found?.shortage == null) return '';
+        if (shortage == null) return '期間内の不足なし';
+        return shortage === found.shortage ? '不足は' + shortage + '歳のまま' : '不足は' + found.shortage + '歳→' + shortage + '歳' + (shortage < found.shortage ? '（早まる）' : '');
+    };
+    return <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
+        <h2 id="ideas-title"><Lightbulb size={18} />条件を変えるとどうなるか</h2>
+        {!found ? <p className="hint">効果を計算しています…</p> : <>
+            {found.shortage != null && <p className="notice">
+                {found.shortage}歳で使えるお金が足りなくなります。
+                {found.cut != null ? '生活費だけで補うなら、全期間で月' + found.cut + '万円の節約が必要です。'
+                    : '生活費の節約だけでは補えません。収入や住まいの条件も見直してください。'}
+            </p>}
+            {found.ideas.length ? <ul className="ideas">{found.ideas.map(idea => <li key={idea.id}>
+                <span><strong>{idea.label}</strong>
+                    <small>{lastAge}歳の資産 {formatSigned(idea.gain)}万円{effect(idea.shortage) && '・' + effect(idea.shortage)}</small></span>
+                <button disabled={!current} aria-label={idea.label + 'を試す'} onClick={() => tryIdea(idea)}>試す</button>
+            </li>)}</ul> : <p className="hint">この条件で試せる見直し案はありません。</p>}
+            <p className="hint">1つずつ変えた場合の差で、効果の大きい順です。{comparing
+                ? '「試す」を押すと今の条件に重ねて反映します。' : '「試す」を押すと変更前との比較が始まり、「元に戻す」で戻せます。'}</p>
+        </>}
+    </section>;
+}
+
+export function Insights(props: Props) {
+    return <div className="insights">
+        <Reasons results={props.results} />
+        <Ideas {...props} />
+    </div>;
+}

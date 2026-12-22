@@ -74,7 +74,7 @@
 .field input::placeholder { color: #74878b; font-size: 12px; font-weight: 400; }
 .field input[type=number]::-webkit-outer-spin-button, .field input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .field select:disabled, .number-box:has(input:disabled) { color: #607477; background: #edf2f2; }
-.number-box:has(input:invalid) { background-color: #fff5ef; border-color: #c57c68; }
+.number-box:has(input:user-invalid) { background-color: #fff5ef; border-color: #c57c68; }
 .check-field { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .check-field input { flex-shrink: 0; width: 17px; height: 17px; accent-color: var(--green); }
 .sub-fields summary { padding: 5px 0; color: var(--green); font-size: 12.5px; }
@@ -99,12 +99,18 @@
 .storage h3 svg { color: var(--green); }
 .storage > .notice, .storage > .error { position: sticky; top: 5px; box-shadow: 0 4px 9px #163a3721; }
 .drop-zone { min-height: 60px; border-style: dashed; color: var(--green); }
-.new-plan { width: min(520px, 96vw); padding: 24px; }
+.new-plan { width: min(580px, 96vw); padding: 24px; }
 .new-plan h2 { font-size: 20px; }
 .new-plan > p { margin: 12px 0 18px; line-height: 1.7; color: var(--muted); }
 .new-plan .edit-grid { gap: 17px; }
 .new-plan form { display: grid; gap: 18px; }
-.new-plan .number-box { min-height: 44px; }
+.new-plan :is(.number-box, select) { min-height: 44px; }
+.new-plan fieldset { border: 0; border-top: 1px solid var(--line); padding: 14px 0 0; margin: 0; min-width: 0; }
+.new-plan legend { float: left; width: 100%; margin-bottom: 12px; font-weight: 700; font-size: 14px; }
+.new-plan legend + * { clear: both; }
+.new-plan .child-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
+.new-plan .child-entry .icon-button { min-height: 44px; }
+.new-plan details ul { list-style: disc; padding: 6px 0 0 18px; }
 .new-plan .primary { min-height: 44px; font-size: 14px; }
 
 @media (max-width: 710px) {

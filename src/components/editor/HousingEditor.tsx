@@ -12,8 +12,15 @@ export function HousingEditor({ data, update }: EditorProps) {
     return <>
         <Group title="住まいの予定">
             <Toggle label="賃貸を続ける" checked={!!h.rentOnly} onChange={rentOnly => patch({ rentOnly })} />
-            <Numeric label={h.rentOnly ? '家賃（月額）' : '購入前の家賃（月額）'} value={h.rentalCost} unit="万円" onChange={rentalCost => patch({ rentalCost })} />
-            {!h.rentOnly && <>
+            {!h.rentOnly && <Toggle label="すでに持ち家" checked={!!h.owned} onChange={owned => patch(owned
+                ? { owned, purchaseAge: data.settings.startAge, downPayment: 0, price: h.loanAmount } : { owned })} />}
+            {(h.rentOnly || !h.owned) && <Numeric label={h.rentOnly ? '家賃（月額）' : '購入前の家賃（月額）'} value={h.rentalCost} unit="万円" onChange={rentalCost => patch({ rentalCost })} />}
+            {!h.rentOnly && h.owned && <>
+                <Numeric label="住宅ローン残高" value={h.loanAmount} unit="万円" onChange={v => patch(homeBudget(h, 'loanAmount', v))} />
+                <Numeric label="年間維持費" value={h.maintenanceCost} unit="万円" onChange={maintenanceCost => patch({ maintenanceCost })} />
+                <p className="wide hint">試算開始時点の残高です。ローンがなければ0円にしてください。</p>
+            </>}
+            {!h.rentOnly && !h.owned && <>
                 <Numeric label="購入年齢" value={h.purchaseAge} unit="歳" onChange={purchaseAge => patch({ purchaseAge })} />
                 <Numeric label="購入価格" value={h.price} unit="万円" onChange={v => patch(homeBudget(h, 'price', v))} />
                 <Numeric label="頭金" value={h.downPayment} unit="万円" onChange={v => patch(homeBudget(h, 'downPayment', v))} />
@@ -24,7 +31,7 @@ export function HousingEditor({ data, update }: EditorProps) {
         </Group>
         {!h.rentOnly && h.loanAmount > 0 && <>
             <Group title="ローンと段階金利">
-                <Numeric label="返済期間" unit="年" value={h.loanTerm} onChange={loanTerm => patch({ loanTerm })} />
+                <Numeric label={h.owned ? '残りの返済期間' : '返済期間'} unit="年" value={h.loanTerm} onChange={loanTerm => patch({ loanTerm })} />
                 <Numeric label="基本金利" unit="%" value={h.interestRate} onChange={interestRate => patch({ interestRate })} />
                 <p className="wide hint">上から順に指定年数だけ段階金利を適用し、残りの期間は基本金利を使います。全期間固定なら段階金利を削除してください。</p>
                 {periods.map((row, i) => <div className="inner-row wide" key={i}>
@@ -61,10 +68,11 @@ export function HousingEditor({ data, update }: EditorProps) {
                     <Choice label="住宅性能区分" value={h.mortgageTaxCreditHousingCategory ?? 'energy_saving'}
                         options={{ certified: '長期優良・低炭素', zeh: 'ZEH水準', energy_saving: '省エネ基準適合', other: 'その他' }}
                         onChange={mortgageTaxCreditHousingCategory => patch({ mortgageTaxCreditHousingCategory })} />
-                    <button className="secondary" disabled={!supported} onClick={() => patch(preset)}>新築の目安を反映</button>
+                    {!h.owned && <><button className="secondary" disabled={!supported} onClick={() => patch(preset)}>新築の目安を反映</button>
                     <p className="wide hint">{year}年入居・{bonus ? '子育て世帯等' : '一般世帯'}。
                         {supported ? '新築の参考上限は' + preset.mortgageTaxCreditMaxLoanBalance + '万円。' : '自動設定の対象外です。'}
-                        経過措置や建築確認日などは個別に確認し、下記の値を調整してください。</p>
+                        経過措置や建築確認日などは個別に確認し、下記の値を調整してください。</p></>}
+                    {h.owned && <p className="wide hint">控除期間には残りの年数を入れてください。</p>}
                     <Numeric label="控除率" unit="%" value={h.mortgageTaxCreditRate ?? 0.7} onChange={mortgageTaxCreditRate => patch({ mortgageTaxCreditRate })} />
                     <Numeric label="控除期間" unit="年" value={h.mortgageTaxCreditYears ?? 13} onChange={mortgageTaxCreditYears => patch({ mortgageTaxCreditYears })} />
                     <Numeric label="年末残高上限" unit="万円" value={h.mortgageTaxCreditMaxLoanBalance ?? 3000}

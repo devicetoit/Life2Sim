@@ -115,6 +115,7 @@ export interface LoanPrepayment {
 
 export interface Housing {
     rentOnly?: boolean;
+    owned?: boolean; // 開始時点で持ち家。loanAmount・loanTermは残りの額と年数
     cancelLoanOnDeath?: boolean;
     purchaseAge: number;
     price: number; // 万円

@@ -44,7 +44,7 @@ const settings = z.object({
 });
 
 const housing = z.object({
-    purchaseAge: age, rentOnly: z.boolean().optional(), cancelLoanOnDeath: z.boolean().optional(),
+    purchaseAge: age, rentOnly: z.boolean().optional(), owned: z.boolean().optional(), cancelLoanOnDeath: z.boolean().optional(),
     price: amount, downPayment: amount, loanAmount: amount, loanTerm: age.max(100),
     interestRate: interest, interestPeriods: z.array(z.object({ years: age.min(1), rate: interest })).max(100).default([]),
     prepayments: z.array(z.object({ id, age, amount })).max(200).default([]),

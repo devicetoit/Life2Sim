@@ -46,7 +46,7 @@ function incomeRows({ incomes, people, settings }: ProjectData): Row[] {
 function housingRows({ housing: h }: ProjectData): Row[] {
     const rent = { label: h.rentOnly ? '賃貸を継続' : '購入前の家賃', value: '月 ' + man(h.rentalCost) };
     if (h.rentOnly) return [rent];
-    const rows = [
+    const rows = h.owned ? [{ label: '持ち家', value: h.loanAmount > 0 ? 'ローン残高 ' + man(h.loanAmount) : 'ローンなし' }] : [
         rent,
         { label: '購入', value: h.purchaseAge + '歳 ' + man(h.price) },
         { label: '頭金 / 借入', value: num(h.downPayment) + ' / ' + man(h.loanAmount) },

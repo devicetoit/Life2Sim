@@ -10,6 +10,7 @@ import { ConditionsOverview } from './ConditionsOverview';
 import { SummaryCards } from './SummaryCards';
 import { YearDetail } from './YearDetail';
 import { Assumptions } from './Assumptions';
+import { Insights } from './Insights';
 import Timeline from '../charts/Timeline';
 
 const AnnualTable = lazy(() => import('../table/AnnualTable'));
@@ -30,7 +31,7 @@ interface ReportProps {
 }
 
 export function Report({ edit, summary, choose, overview, review }: ReportProps) {
-    const { data, results, comparison, error } = useStore();
+    const { data, results, comparison, error, pin, updateData } = useStore();
     const [view, setView] = useState<View>('assets');
     const [group, setGroup] = useState<AnnualGroup>('概要');
     const [range, setRange] = useState<[number, number] | null>(null);
@@ -79,6 +80,11 @@ export function Report({ edit, summary, choose, overview, review }: ReportProps)
                 <YearDetail results={results} selected={selected} choose={choose} baseline={baseline} assets={data.assets} />
             </div>
         </div>
+        <Insights data={data} results={results} comparing={!!comparison} tryIdea={idea => {
+            if (!comparison) pin();
+            updateData(idea.apply);
+            window.scrollTo?.({ top: 0, behavior: 'smooth' });
+        }} />
         {change < 0 && <button className="largest-drop" onClick={() => jump(largestDrop.year)}>
             <TrendingDown size={19} />
             <span>資産が最も減る年は<strong>{largestDrop.age}歳</strong>（{largestDrop.year}年） {formatSigned(change)}万円</span>

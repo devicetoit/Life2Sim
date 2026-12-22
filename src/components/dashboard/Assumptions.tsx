@@ -29,7 +29,7 @@ function issues(data: ProjectData, results: AnnualResult[]) {
     if (!p.autoNonEmployeeInsuranceEnabled && !p.retirementInsuranceAnnualYen && adults.some(person => results[results.length - 1].year - person.birthYear >= 65)) {
         add('policy', '退職後の医療・介護保険料が試算に入っていません。「勤務先の保険以外の保険料を自動計算」をオンにするか、年額を入力してください。');
     }
-    if (!housing.rentOnly && housing.mortgageTaxCreditEnabled && housing.loanAmount &&
+    if (!housing.rentOnly && !housing.owned && housing.mortgageTaxCreditEnabled && housing.loanAmount &&
         ((housing.mortgageTaxCreditMaxLoanBalance ?? 3000) > (mortgagePreset(data).preset.mortgageTaxCreditMaxLoanBalance ?? 0))) {
         add('housing', 'ローン減税の残高上限が新築の参考値を超えています。入居年と要件を確認してください。');
     }

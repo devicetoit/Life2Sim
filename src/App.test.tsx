@@ -20,6 +20,7 @@ beforeEach(() => {
     app().reset();
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal('scrollTo', vi.fn());
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     HTMLDialogElement.prototype.close = function () { this.open = false; };
@@ -93,7 +94,7 @@ it('supports an editor dialog and a new plan without an initial household', asyn
     input('今年の年齢', 35);
     input('額面年収', 500);
     input('現在の預貯金', 100);
-    input('生活費（月額・家賃を除く）', 10);
+    input('生活費（月額・住居費を除く）', 10);
     input('家賃（月額）', 5);
     click('試算を始める');
     expect(app().data.people).toHaveLength(1);
@@ -259,7 +260,7 @@ it('clears the previous import confirmation, JSON draft and year on a new plan',
     input('今年の年齢', 35);
     input('額面年収', 500);
     input('現在の預貯金', 300);
-    input('生活費（月額・家賃を除く）', 15);
+    input('生活費（月額・住居費を除く）', 15);
     input('家賃（月額）', 8);
     click('試算を始める');
     expect(app().data.people).toHaveLength(1);
@@ -287,3 +288,32 @@ it('shows a full-width overview, edits conditions and returns to the same table 
     expect(screen.getByRole('complementary')).toBeTruthy();
     expect(selectedYear()).toBe('2040');
 }, 20000);
+
+it('starts from a family with a home and tries an idea against the original', async () => {
+    wide = false;
+    render(<App />);
+    click('新しいプランを作る');
+    input('今年の年齢', 40);
+    input('額面年収', 500);
+    fireEvent.click(screen.getByLabelText('配偶者がいる'));
+    input('配偶者の今年の年齢', 38);
+    input('配偶者の額面年収', 100);
+    click('子どもを追加');
+    click('子どもを追加');
+    click('第1子を外す');
+    input('第1子の今年の年齢', 8);
+    input('現在の預貯金', 300);
+    input('生活費（月額・住居費を除く）', 25);
+    fireEvent.change(screen.getByLabelText('住まいの予定'), { target: { value: 'own' } });
+    expect(screen.queryByLabelText('家賃（月額）')).toBeNull();
+    input('住宅ローンの残り（なければ0）', 2500);
+    click('試算を始める');
+    expect(app().data.people.map(p => p.relation)).toEqual(['self', 'spouse', 'child']);
+    expect(app().data.housing).toMatchObject({ owned: true, loanAmount: 2500, purchaseAge: 40 });
+    const before = app().results;
+    fireEvent.click(await screen.findByRole('button', { name: '生活費を月1万円減らすを試す' }, { timeout: 5000 }));
+    expect(app().comparison?.results).toBe(before);
+    expect(app().results.at(-1)!.assets.total).toBeGreaterThan(before.at(-1)!.assets.total);
+    click('元に戻す');
+    expect(app().results).toBe(before);
+}, 15000);

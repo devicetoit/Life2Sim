@@ -1,0 +1,146 @@
+import type { AnnualResult, Income, ProjectData } from '../types';
+import { calculateSimulation } from '../logic/engine';
+
+const sum = (years: AnnualResult[], get: (r: AnnualResult) => number) => years.reduce((total, r) => total + get(r), 0);
+const spending = (r: AnnualResult) => r.expense.total - r.expense.investment + r.cashflow.oneTimeExpense;
+const received = (r: AnnualResult) => r.cashflow.recurringIncome + r.cashflow.oneTimeIncome;
+
+// Where the money comes from and goes. opening + in - out equals the closing assets.
+export function explain(results: AnnualResult[]) {
+    const first = results[0];
+    const last = results[results.length - 1];
+    const salary = sum(results, r => r.income.self.salary + r.income.spouse.salary);
+    const pension = sum(results, r => r.income.self.publicPension + r.income.spouse.publicPension + r.income.survivorPension);
+    const returns = sum(results, r => r.cashflow.netReturn);
+    const { living, homes, education, taxes } = {
+        living: sum(results, r => r.expense.living + r.expense.selfSpecific + r.expense.spouseSpecific + r.expense.familySpecific),
+        homes: sum(results, r => r.expense.housing + r.expense.repayment),
+        education: sum(results, r => r.expense.education),
+        taxes: sum(results, r => r.expense.tax + r.expense.socialInsurance)
+    };
+    const incoming = [
+        { label: '開始時の資産', value: first.assets.total - first.cashflow.assetChange },
+        { label: '給与', value: salary },
+        { label: '公的年金', value: pension },
+        { label: 'その他の収入', value: sum(results, received) - salary - pension },
+        { label: '運用益（税引後）', value: Math.max(0, returns) }
+    ];
+    const outgoing = [
+        { label: '生活費・固定費', value: living },
+        { label: '住まい', value: homes },
+        { label: '教育費', value: education },
+        { label: '税・社会保険料', value: taxes },
+        { label: 'その他の支出', value: sum(results, spending) - living - homes - education - taxes },
+        { label: '運用損', value: Math.max(0, -returns) }
+    ];
+    const peak = results.reduce((max, r) => r.assets.total > max.assets.total ? r : max);
+    // The final stretch without any salary.
+    let start = results.length;
+    while (start > 0 && results[start - 1].income.self.salary + results[start - 1].income.spouse.salary <= 0) start--;
+    const later = results.slice(start);
+    const retired = later.length ? {
+        age: later[0].age,
+        income: sum(later, received) / later.length,
+        spending: sum(later, spending) / later.length,
+        returns: sum(later, r => r.cashflow.netReturn) / later.length
+    } : undefined;
+    return { incoming: incoming.filter(i => i.value > 0.05), outgoing: outgoing.filter(i => i.value > 0.05), peak, last, retired };
+}
+
+export const shortageAge = (results: AnnualResult[]) => results.find(r => r.assets.available <= 0)?.age;
+
+const monthlyLiving = (step: ProjectData['livingCostSteps'][number]) =>
+    Object.values(step.breakdown).reduce((total, n) => total + (n ?? 0), 0);
+
+export function reduceLiving(data: ProjectData, monthly: number): ProjectData {
+    return {
+        ...data, livingCostSteps: data.livingCostSteps.map(step => {
+            const total = monthlyLiving(step);
+            const ratio = total > 0 ? Math.max(0, total - monthly) / total : 1;
+            const breakdown = { ...step.breakdown };
+            for (const key of Object.keys(breakdown) as (keyof typeof breakdown)[]) {
+                breakdown[key] = Math.round((breakdown[key] ?? 0) * ratio * 10000) / 10000;
+            }
+            return { ...step, breakdown };
+        })
+    };
+}
+
+export const WORK_LONGER_YEARS = 3;
+
+function lastSalary(data: ProjectData, relation: 'self' | 'spouse'): Income | undefined {
+    const person = data.people.find(p => p.relation === relation);
+    const rows = data.incomes.filter(row => row.personId === person?.id && row.category === 'salary' && row.amount > 0);
+    const row = rows.sort((a, b) => b.endAge - a.endAge)[0];
+    const age = person && data.settings.baseYear - person.birthYear;
+    return row && age != null && row.endAge >= age && row.endAge + WORK_LONGER_YEARS <= 75 ? row : undefined;
+}
+
+export interface Idea {
+    id: string;
+    label: string;
+    apply: (data: ProjectData) => ProjectData;
+}
+
+function candidates(data: ProjectData): Idea[] {
+    const { settings, housing, people } = data;
+    const ideas: Idea[] = [];
+    if (data.livingCostSteps.some(step => monthlyLiving(step) > 1)) {
+        ideas.push({ id: 'living', label: '生活費を月1万円減らす', apply: d => reduceLiving(d, 1) });
+    }
+    for (const relation of ['self', 'spouse'] as const) {
+        const row = lastSalary(data, relation);
+        if (row) ideas.push({
+            id: 'work-' + relation,
+            label: (relation === 'self' ? '本人' : '配偶者') + 'が' + (row.endAge + WORK_LONGER_YEARS) + '歳まで働く（' + WORK_LONGER_YEARS + '年延長）',
+            apply: d => ({ ...d, incomes: d.incomes.map(i => i.id === row.id ? { ...i, endAge: row.endAge + WORK_LONGER_YEARS } : i) })
+        });
+    }
+    const claimAge = settings.policy?.publicPensionClaimAge ?? 65;
+    const adults = people.filter(p => p.relation === 'self' || p.relation === 'spouse');
+    if (settings.policy?.publicPensionAutoCalculationEnabled !== false && claimAge < 70
+        && adults.every(p => settings.baseYear - p.birthYear < claimAge)) {
+        ideas.push({
+            id: 'pension', label: '年金の受け取りを70歳に遅らせる',
+            apply: d => ({ ...d, settings: { ...d.settings, policy: { ...d.settings.policy, publicPensionClaimAge: 70 } } })
+        });
+    }
+    if (housing.rentOnly && housing.rentalCost > 1) {
+        ideas.push({
+            id: 'rent', label: '家賃を月1万円下げる',
+            apply: d => ({ ...d, housing: { ...d.housing, rentalCost: Math.round((d.housing.rentalCost - 1) * 10000) / 10000 } })
+        });
+    }
+    if (!housing.rentOnly && !housing.owned && housing.purchaseAge >= settings.startAge && housing.loanAmount > 500) {
+        ideas.push({
+            id: 'home', label: '住宅の予算を500万円下げる',
+            apply: d => ({ ...d, housing: { ...d.housing, price: d.housing.price - 500, loanAmount: d.housing.loanAmount - 500 } })
+        });
+    }
+    return ideas;
+}
+
+// Smallest cut in monthly living costs (steps of 1,000 yen) that keeps funds available throughout.
+export function livingCutNeeded(data: ProjectData) {
+    const covers = (tenths: number) => shortageAge(calculateSimulation(reduceLiving(data, tenths / 10))) == null;
+    let high = Math.floor(Math.max(0, ...data.livingCostSteps.map(monthlyLiving)) * 10);
+    if (!high || !covers(high)) return undefined;
+    let low = 0;
+    while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (covers(middle)) high = middle;
+        else low = middle;
+    }
+    return high / 10;
+}
+
+export function improvements(data: ProjectData, results: AnnualResult[]) {
+    const closing = results[results.length - 1].assets.total;
+    const ideas = candidates(data).flatMap(idea => {
+        const changed = calculateSimulation(idea.apply(data));
+        const gain = changed[changed.length - 1].assets.total - closing;
+        return gain > 0.05 ? [{ ...idea, gain, shortage: shortageAge(changed) }] : [];
+    }).sort((a, b) => b.gain - a.gain);
+    const shortage = shortageAge(results);
+    return { ideas, shortage, cut: shortage == null ? undefined : livingCutNeeded(data) };
+}

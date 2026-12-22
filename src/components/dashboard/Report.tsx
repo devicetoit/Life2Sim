@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useMemo, useRef, useState } from 'react';
 import { CircleAlert, ChartColumn, ChartNoAxesCombined, Layers, Table, TrendingDown } from 'lucide-react';
-import { useStore } from '../../store';
+import { useStore, type PlanStore } from '../../store';
 import type { AnnualGroup } from '../../lib/annualColumns';
 import { byYear, type projection } from '../../lib/projection';
 import { formatSigned } from '../../lib/format';
@@ -23,7 +23,7 @@ const views = {
 };
 type View = keyof typeof views;
 
-interface ReportProps {
+interface ReportProps extends Pick<PlanStore, 'data' | 'results' | 'comparison' | 'error'> {
     edit: (section: Section) => void;
     summary?: ReturnType<typeof projection>;
     choose: (year: number) => void;
@@ -31,8 +31,7 @@ interface ReportProps {
     review: () => void;
 }
 
-export const Report = memo(function Report({ edit, summary, choose, overview, review }: ReportProps) {
-    const { data, results, comparison, error, pin, updateData } = useStore();
+export const Report = memo(function Report({ data, results, comparison, error, edit, summary, choose, overview, review }: ReportProps) {
     const [view, setView] = useState<View>('assets');
     const [group, setGroup] = useState<AnnualGroup>('概要');
     const [range, setRange] = useState<[number, number] | null>(null);
@@ -82,8 +81,9 @@ export const Report = memo(function Report({ edit, summary, choose, overview, re
             </div>
         </div>
         <Insights data={data} results={results} comparing={!!comparison} tryIdea={idea => {
-            if (!comparison) pin();
-            updateData(idea.apply);
+            const plan = useStore.getState();
+            if (!plan.comparison) plan.pin();
+            plan.updateData(idea.apply);
             window.scrollTo?.({ top: 0, behavior: 'smooth' });
         }} />
         {change < 0 && <button className="largest-drop" onClick={() => jump(largestDrop.year)}>

@@ -20,12 +20,12 @@ interface PlanState extends Snapshot {
     dirty: boolean;
 }
 
-interface AppState extends PlanState {
+export interface PlanStore extends PlanState {
     // Identifies a loaded plan, never an edit or an exported field.
     planId: number;
     error: string | null;
     comparison: (PlanState & { external: boolean }) | null;
-    setData: (data: unknown, source?: AppState['source']) => void;
+    setData: (data: unknown, source?: PlanStore['source']) => void;
     updateData: (updater: (prev: ProjectData) => ProjectData) => void;
     reset: () => void;
     markSaved: (data: ProjectData, destination: Destination) => void;
@@ -56,7 +56,7 @@ function planState(input: unknown, source: Source): PlanState {
 }
 
 // Device and cloud each have one slot. A write can replace a pinned copy as well.
-function syncCopies(state: AppState, destination: Destination, saved?: ProjectData) {
+function syncCopies(state: PlanStore, destination: Destination, saved?: ProjectData) {
     const update = (plan: PlanState) => {
         const copies = plan.copies.filter(c => c !== destination || c === 'file');
         if (plan.data === saved && !copies.includes(destination)) copies.push(destination);
@@ -66,7 +66,7 @@ function syncCopies(state: AppState, destination: Destination, saved?: ProjectDa
     return { ...update(state), comparison: comparison && { ...comparison, ...update(comparison) } };
 }
 
-export const useStore = create<AppState>((set, get) => ({
+export const useStore = create<PlanStore>((set, get) => ({
     ...planState(initialData, 'sample'),
     planId: 0,
     error: null, comparison: null,

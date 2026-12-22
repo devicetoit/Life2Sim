@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowLeftRight, CalendarDays, FolderOpen, LayoutDashboard, PanelRightOpen, Plus, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import { projection } from '../../lib/projection';
 import { useStore } from '../../store';
@@ -21,16 +21,19 @@ const subscribe = (callback: () => void) => {
 const labels = { sample: 'サンプル', plan: 'マイプラン', file: 'JSONから読込', device: '端末から読込', cloud: 'クラウドから読込' };
 
 export function Dashboard({ cloud }: { cloud: CloudPlan }) {
-    const { planId, data, dirty, source, error, results, comparison, pin, unpin, restore } = useStore();
+    const plan = useStore();
+    const { data, dirty, source, error, results, comparison, pin, unpin, restore } = plan;
+    // An entry appears at once. The report follows, and a newer entry interrupts its rendering.
+    const shown = useDeferredValue(plan);
     const [newPlan, setNewPlan] = useState(false);
     const [section, select] = useState<Section>('household');
     const [expanded, setExpanded] = useState(false);
     const wide = useSyncExternalStore(subscribe, () => desktop().matches);
     const [overview, setOverview] = useState(false);
     const [selection, setSelection] = useState<{ planId: number; year: number }>();
-    const year = selection?.planId === planId ? selection.year : undefined;
-    const summary = useMemo(() => results.length ? projection(results, year) : undefined, [results, year]);
-    const choose = useCallback((year: number) => setSelection({ planId, year }), [planId]);
+    const year = selection?.planId === shown.planId ? selection.year : undefined;
+    const summary = useMemo(() => shown.results.length ? projection(shown.results, year) : undefined, [shown.results, year]);
+    const choose = useCallback((year: number) => setSelection({ planId: shown.planId, year }), [shown.planId]);
     const sidebar = wide && !overview;
     const edit = useCallback((key: Section) => {
         select(key);
@@ -107,8 +110,8 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
                         <button onClick={unpin}><X size={15} />比較を終了</button>
                     </div>
                 </div>}
-                <RecoveryBoundary key={planId} name="試算結果">
-                    <Report edit={edit} summary={summary} choose={choose} overview={overview} review={review} />
+                <RecoveryBoundary key={shown.planId} name="試算結果">
+                    <Report data={shown.data} results={shown.results} comparison={shown.comparison} error={shown.error} edit={edit} summary={summary} choose={choose} overview={overview} review={review} />
                 </RecoveryBoundary>
                 <Guide cloud={cloud.available} />
             </main>

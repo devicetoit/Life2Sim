@@ -12,7 +12,7 @@ function Recovery({ name, close }: Omit<Props, 'children'>) {
     const { data, error } = useStore();
     return <div role="alert" className="invalid">
         <h2>{name}を表示できませんでした</h2>
-        <p>通信状態を確認してください。再読み込みで未保存の入力と比較が失われます。</p>
+        <p>通信状態を確認してください。再読み込みしても最後の正しい入力は残りますが、比較は終了します。</p>
         {error ? <p>{error}</p>
             : <button onClick={() => downloadText('life-plan', 'json', JSON.stringify(data, null, 2))}>入力条件をJSONで退避</button>}
         {close && <button onClick={close}>編集を閉じる</button>}

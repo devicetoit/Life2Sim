@@ -21,7 +21,7 @@ const policy = z.object({
     nationalHealthInsuranceHouseholdBaseYen: yen, nationalHealthInsurancePerMemberYen: yen,
     nationalHealthInsuranceAnnualYen: yen, nationalPensionMonthlyYen: yen, nationalPensionStartAge: age,
     nationalPensionEndAge: age, autoSpouseDeductionEnabled: z.boolean(), autoDependentDeductionEnabled: z.boolean(),
-    retirementYearsOfService: age.min(1), deductionSpouseYen: yen, deductionMedicalYen: yen, deductionOtherYen: yen,
+    retirementYearsOfService: age.min(1), dcPastYears: age, deductionSpouseYen: yen, deductionMedicalYen: yen, deductionOtherYen: yen,
     lifeInsuranceGeneralPremiumYen: yen, lifeInsuranceMedicalPremiumYen: yen, lifeInsurancePensionPremiumYen: yen,
     earthquakeInsurancePremiumYen: yen, hometownDonationYen: yen, publicPensionAutoCalculationEnabled: z.boolean(),
     publicPensionClaimAge: age.min(60).max(75), otherPensionMonthlyYen: yen, retirementInsuranceAnnualYen: yen,

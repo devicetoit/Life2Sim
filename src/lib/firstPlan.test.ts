@@ -6,7 +6,7 @@ import { normalizeProjectData } from './projectDataNormalizer';
 
 const adult = { age: 42, sex: 'male', salary: 600, lastWorkAge: 64, careerStartAge: 22 } as const;
 const input: FirstPlanInput = {
-    year: 2026, self: adult, childAges: [], university: '国公立', cash: 500, investment: 0, living: 20,
+    year: 2026, self: adult, childAges: [], university: '国公立', cash: 500, investment: 0, monthlyInvestment: 0, retirementPay: 0, living: 20,
     home: { type: 'rent', rent: 10 }
 };
 const run = (patch: Partial<FirstPlanInput>) => {
@@ -53,4 +53,13 @@ it('buys at the stated age with the down payment', () => {
     expect(purchase.events).toContain('住宅購入');
     expect(purchase.expense.housing).toBeGreaterThan(400);
     expect(years.find(r => r.age === 44)!.expense.repayment).toBe(0);
+});
+
+it('adds monthly investments and retirement pay', () => {
+    const { data, years } = run({ monthlyInvestment: 3, retirementPay: 1500 });
+    expect(years[0].expense.investment).toBe(36);
+    expect(years[0].assets.mediumTerm).toBe(36);
+    expect(years.find(r => r.age === 65)!.expense.investment).toBe(0);
+    expect(years.find(r => r.age === 64)!.income.retirement).toBe(1500);
+    expect(data.settings.policy!.retirementYearsOfService).toBe(43);
 });

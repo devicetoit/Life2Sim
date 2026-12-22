@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lightbulb, Scale } from 'lucide-react';
+import { CloudRain, Lightbulb, Scale } from 'lucide-react';
 import type { AnnualResult, ProjectData } from '../../types';
 import { explain, improvements, type Idea } from '../../lib/insights';
 import { formatInteger, formatSigned } from '../../lib/format';
@@ -44,7 +44,7 @@ function Reasons({ results }: { results: AnnualResult[] }) {
     </section>;
 }
 
-function Ideas({ data, results, comparing, tryIdea }: Props) {
+export function Insights({ data, results, comparing, tryIdea }: Props) {
     const [found, setFound] = useState<{ results: AnnualResult[] } & ReturnType<typeof improvements>>();
     useEffect(() => {
         // Wait for a pause in typing because every idea runs the whole projection.
@@ -59,7 +59,9 @@ function Ideas({ data, results, comparing, tryIdea }: Props) {
         if (shortage == null) return '期間内の不足なし';
         return shortage === found.shortage ? '不足は' + shortage + '歳のまま' : '不足は' + found.shortage + '歳→' + shortage + '歳' + (shortage < found.shortage ? '（早まる）' : '');
     };
-    return <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
+    return <div className="insights">
+        <Reasons results={results} />
+        <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
         <h2 id="ideas-title"><Lightbulb size={18} />条件を変えるとどうなるか</h2>
         {!found ? <p className="hint">効果を計算しています…</p> : <>
             {found.shortage != null && <p className="notice">
@@ -75,12 +77,15 @@ function Ideas({ data, results, comparing, tryIdea }: Props) {
             <p className="hint">1つずつ変えた場合の差で、効果の大きい順です。{comparing
                 ? '「試す」を押すと今の条件に重ねて反映します。' : '「試す」を押すと変更前との比較が始まり、「元に戻す」で戻せます。'}</p>
         </>}
-    </section>;
-}
-
-export function Insights(props: Props) {
-    return <div className="insights">
-        <Reasons results={props.results} />
-        <Ideas {...props} />
+        </section>
+        {found && <section className="insight risks" aria-labelledby="risks-title" aria-busy={!current}>
+            <h2 id="risks-title"><CloudRain size={18} />見込みが外れた場合</h2>
+            <ul className="ideas">{found.risks.map(risk => <li key={risk.id}>
+                <span><strong>{risk.label}</strong>
+                    <small>{risk.age}歳の資産 <b className={risk.total < 0 ? 'negative' : ''}>{man(risk.total)}</b></small></span>
+                <em className={risk.shortage == null ? '' : 'negative'}>{risk.shortage == null ? '不足なし' : risk.shortage + '歳で不足'}</em>
+            </li>)}</ul>
+            <p className="hint">1つずつ起きた場合の目安です。今の条件では{found.shortage == null ? '期間内の不足はありません' : found.shortage + '歳で不足します'}。</p>
+        </section>}
     </div>;
 }

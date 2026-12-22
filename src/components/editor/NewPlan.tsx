@@ -78,7 +78,8 @@ export function NewPlan({ close }: { close: () => void }) {
                 year, self, spouse: spouse ? adult('spouse') : undefined,
                 childAges: children.map(id => value('child' + id)),
                 university: (values.get('university') ?? '国公立') as FirstPlanInput['university'],
-                cash: value('cash'), investment: value('investment'), living: value('living'),
+                cash: value('cash'), investment: value('investment'),
+                monthlyInvestment: value('monthlyInvestment'), retirementPay: value('retirementPay'), living: value('living'),
                 home: home === 'rent' ? { type: 'rent', rent: value('rent') }
                     : home === 'own' ? { type: 'own', loan: value('loan'), ...loan }
                     : { type: 'buy', rent: value('rent'), purchaseAge: value('purchaseAge'), price: value('price'), downPayment: value('downPayment'), ...loan }
@@ -114,6 +115,8 @@ export function NewPlan({ close }: { close: () => void }) {
             <Part title="お金">
                 <Entry name="cash" label="現在の預貯金" unit="万円" example="300" />
                 <Entry name="investment" label="投資の残高（任意）" unit="万円" example="100" optional />
+                <Entry name="monthlyInvestment" label="毎月の投資積立（任意）" unit="万円" example="3" optional />
+                <Entry name="retirementPay" label="あなたの退職金（任意）" unit="万円" example="1000" optional />
                 <Entry name="living" label="生活費（月額・住居費を除く）" unit="万円" example={spouse || children.length ? '25' : '15'} />
             </Part>
             <Part title="住まい">
@@ -140,7 +143,7 @@ export function NewPlan({ close }: { close: () => void }) {
                 <ul>
                     <li>給与は今の額のまま続き、生活費と家賃は年1%増えます。</li>
                     <li>年金は、20歳から国民年金を納め、会社員になってから今の年収の8割で働いてきたとして概算します。年収0円の人の過去の厚生年金は含みません。</li>
-                    <li>教育費は高校まで公立の参考額です。投資は年3%で増える仮定です。</li>
+                    <li>教育費は高校まで公立の参考額です。投資は年3%で増える仮定で、積立は働く最後の年齢までNISAで続けます。退職金もその年齢で受け取ります。</li>
                     <li>住宅ローン減税は含みません。どれも「試算条件」で変更できます。</li>
                 </ul>
             </details>

@@ -74,11 +74,22 @@ function nationalTax(base: number) {
     return Math.max(0, base * bracket.rate - bracket.deduction);
 }
 
-function retirementTax(gross: number, tenure: number, surtax: number) {
-    const deduction = tenure <= 20 ? Math.max(800000, tenure * 400000) : 8000000 + (tenure - 20) * 700000;
+const surtaxRate = (year: number) => {
+    const additional = tax.income_tax.additional_rates.filter(r => r.from <= year).at(-1);
+    return additional ? additional.defense + additional.reconstruction : tax.income_tax.reconstruction_surtax_rate;
+};
+
+// overlap: years already used for the deduction of another lump sum.
+function retirementTax(gross: number, tenure: number, surtax: number, overlap = 0) {
+    const { yearly, long_yearly, long_from, minimum } = tax.retirement_income;
+    const forYears = (n: number) => Math.min(n, long_from) * yearly + Math.max(0, n - long_from) * long_yearly;
+    const deduction = overlap ? Math.max(0, forYears(tenure) - forYears(overlap)) : Math.max(minimum, forYears(tenure));
     const taxable = roundedBase((gross - deduction) / 2);
     return nationalTax(taxable) * (1 + surtax) + taxable * tax.resident_tax.standard_income_levy_rate;
 }
+
+export const lumpSumTaxManYen = (amount: number, tenure: number, year: number, overlap = 0) =>
+    retirementTax(amount * YEN, tenure, surtaxRate(year), overlap) / YEN;
 
 function insuranceDeduction(policy: PolicyContext, resident: boolean, enhanced: boolean) {
     const life = [policy.lifeInsuranceGeneralPremiumYen, policy.lifeInsuranceMedicalPremiumYen,
@@ -123,8 +134,7 @@ export function estimateAnnualTaxAndSocialInsurance(input: TaxInput) {
         return roundedBase(income - basicDeductionYen(income, year, resident) - (extra ?? 0) - social - premiums);
     };
     const taxable = taxableBase(false);
-    const additional = tax.income_tax.additional_rates.filter(r => r.from <= year).at(-1);
-    const surtax = additional ? additional.defense + additional.reconstruction : tax.income_tax.reconstruction_surtax_rate;
+    const surtax = surtaxRate(year);
     const national = nationalTax(taxable);
     const exempt = income <= residentExemptionYen(input.residentDependents ?? 0);
     const perCapita = exempt ? 0 : (context.residentTaxPerCapitaYen ?? 5000) + (context.residentTaxPerCapitaExtraYen ?? 0);

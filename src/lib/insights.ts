@@ -134,6 +134,36 @@ export function livingCutNeeded(data: ProjectData) {
     return high / 10;
 }
 
+// Conditions the user cannot control, each applied to the whole plan.
+export function stressTests(data: ProjectData) {
+    const { settings } = data;
+    const tests: { id: string; label: string; plan: ProjectData }[] = [];
+    const grows = (a: ProjectData['assets'][number]) => a.type !== 'cash' && a.rate > 0
+        && (a.initialAmount > 0 || data.contributions.some(c => c.assetId === a.id && c.amount > 0));
+    if (data.assets.some(grows)) tests.push({
+        id: 'returns', label: '運用の利回りが見込みの半分',
+        plan: { ...data, assets: data.assets.map(a => grows(a) ? { ...a, rate: a.rate / 2 } : a) }
+    });
+    const { rates } = settings;
+    tests.push({
+        id: 'prices', label: '物価が毎年1%多く上がり、収入は増えない',
+        plan: { ...data, settings: { ...settings, rates: {
+            ...rates, inflation: rates.inflation + 1, living: rates.living + 1, fixed: rates.fixed + 1, education: rates.education + 1, other: rates.other + 1
+        } } }
+    });
+    if (data.incomes.some(row => row.category === 'salary' && row.amount > 0)) tests.push({
+        id: 'salary', label: '給与が見込みより1割少ない',
+        plan: { ...data, incomes: data.incomes.map(row => row.category === 'salary'
+            ? { ...row, amount: row.amount * 0.9, peakAmount: row.peakAmount == null ? undefined : row.peakAmount * 0.9 } : row) }
+    });
+    if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: { ...data, settings: { ...settings, endAge: 100 } } });
+    return tests.map(({ id, label, plan }) => {
+        const changed = calculateSimulation(plan);
+        const last = changed[changed.length - 1];
+        return { id, label, age: last.age, total: last.assets.total, shortage: shortageAge(changed) };
+    });
+}
+
 export function improvements(data: ProjectData, results: AnnualResult[]) {
     const closing = results[results.length - 1].assets.total;
     const ideas = candidates(data).flatMap(idea => {
@@ -142,5 +172,5 @@ export function improvements(data: ProjectData, results: AnnualResult[]) {
         return gain > 0.05 ? [{ ...idea, gain, shortage: shortageAge(changed) }] : [];
     }).sort((a, b) => b.gain - a.gain);
     const shortage = shortageAge(results);
-    return { ideas, shortage, cut: shortage == null ? undefined : livingCutNeeded(data) };
+    return { ideas, risks: stressTests(data), shortage, cut: shortage == null ? undefined : livingCutNeeded(data) };
 }

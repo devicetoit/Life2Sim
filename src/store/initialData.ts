@@ -138,6 +138,7 @@ export const initialData: ProjectData = {
             autoSpouseDeductionEnabled: true,
             autoDependentDeductionEnabled: true,
             retirementYearsOfService: 30,
+            dcPastYears: 7,
             deductionSpouseYen: 0,
             deductionMedicalYen: 0,
             deductionOtherYen: 0,

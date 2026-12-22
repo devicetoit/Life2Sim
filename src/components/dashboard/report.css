@@ -229,3 +229,7 @@ table tr:hover :is(th:first-child,td) { background: #f0f7f4; }
 .ideas button { flex-shrink: 0; color: var(--green); }
 .insight[aria-busy=true] .ideas { opacity: .55; }
 @media (max-width: 680px) { .insight { padding: 14px 12px; } .flows { gap: 12px; } }
+.insight.risks { grid-column: 1 / -1; }
+.risks .ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 28px; }
+.risks em { flex-shrink: 0; font-style: normal; font-weight: 600; color: var(--green); }
+.risks em.negative { color: var(--danger); }

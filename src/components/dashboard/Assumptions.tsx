@@ -42,6 +42,9 @@ function issues(data: ProjectData, results: AnnualResult[]) {
     if (!withdrawal?.enabled && data.assets.some(a => a.type === 'investment') && results.some(r => r.financing.assetTransfer > 0)) {
         add('assets', '投資を' + (s.assetTransferAges?.investment ?? 65) + '歳で一括して現金に移し、その後は運用しない設定です。続ける場合は「不足分だけ取り崩す」を選んでください。');
     }
+    if (p.dcPastYears == null && data.assets.some(a => a.type === 'dc' && a.initialAmount > 0)) {
+        add('assets', 'DCのこれまでの加入年数が未入力です。受取時の税金を多めに見積もっています。');
+    }
     const dc = results.reduce((sum, r) => sum + r.cashflow.unfundedContribution, 0);
     const nisa = results.reduce((sum, r) => sum + r.cashflow.taxableContribution, 0);
     if (dc > 0.001) add('assets', '上限や移管時期などにより、DCの予定額から合計' + formatAmount(dc) + '万円の拠出を見送っています。');
@@ -61,7 +64,7 @@ export function Assumptions({ data, results, edit }: Props) {
         </li>)}</ul>}
         <p>金額は年末時点の名目額です。金融資産は不動産価値や住宅ローン残高を含みません。0円以下は未補填の不足を含み、借入利息は加算しません。</p>
         <p>2026年12月確認の制度を年単位で概算します。将来は登録済みの最新ルールを継続します。住民税と国保などの保険料は同年の所得で計算し、私的年金とその他収入の課税には対応していません。退職後の保険料は東京23区または全国平均の料率を使い、お住まいの地域とは差があります。</p>
-        <p>投資は毎年一定の利回りで利益に年ごとに課税し、初期投資残高は課税口座扱いです。NISAは1人分の合算枠のみを扱います。DCの一括受取時の税金や相場変動は含みません。</p>
+        <p>投資は毎年一定の利回りで利益に年ごとに課税し、初期投資残高は課税口座扱いです。NISAは1人分の合算枠のみを扱います。DCは一時金で受け取るものとし、退職金と近い時期なら控除の重なりも反映します。相場変動は含みません。</p>
         <p>将来の受取額や資産の保証はありません。実際の決定前には公的資料や専門家に確認してください。</p>
         <div className="sources">
             <a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm" target="_blank" rel="noreferrer">国税庁</a>

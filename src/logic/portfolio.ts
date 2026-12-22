@@ -45,6 +45,7 @@ export function createPortfolio(data: ProjectData) {
     const totalLimit = policy.nisaLifetimeLimitManYen ?? rules.nisa.lifetime_limits.total / 10000;
     let used = policy.nisaLifetimeUsedManYen ?? 0;
     let previous = snapshot(accounts).total;
+    let contributionYears = 0;
     const cashTotal = () => cash.reduce((sum, a) => sum + a.amount, 0);
 
     function grow() {
@@ -87,8 +88,13 @@ export function createPortfolio(data: ProjectData) {
             account.amount += amount;
             investment += amount;
         }
+        if (ideco > 0) contributionYears++;
         return { investment, ideco, unfundedContribution, taxableContribution };
     }
+
+    // The DC balance that settle() will move to cash in this year.
+    const dcDue = (age: number) => age < (assetTransferAges?.dc ?? 65) ? 0
+        : accounts.reduce((sum, a) => sum + (a.type === 'dc' ? Math.max(0, a.amount) : 0), 0);
 
     function settle(age: number, cashflow: number) {
         const financing = { assetLiquidation: 0, assetTransfer: 0, total: 0 };
@@ -122,5 +128,5 @@ export function createPortfolio(data: ProjectData) {
         return { financing, assets, assetChange };
     }
 
-    return { grow, contribute, settle, cashTotal };
+    return { grow, contribute, settle, cashTotal, dcDue, dcYears: () => contributionYears };
 }

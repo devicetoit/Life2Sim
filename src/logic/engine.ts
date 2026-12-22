@@ -3,6 +3,7 @@ import { calculateEducationCosts, educationTemplates } from './education';
 import { loanSchedule } from './housing';
 import { householdIncome } from './income';
 import { householdTax } from './householdTax';
+import { dcLumpSumTax } from './lumpSum';
 import { createPortfolio } from './portfolio';
 
 function yearExpenses(data: ProjectData, age: number, year: number, dead: boolean,
@@ -78,6 +79,7 @@ export function calculateSimulation(data: ProjectData): AnnualResult[] {
     const loan = loanSchedule(housing);
     const education = calculateEducationCosts(data.educationPlans, educationTemplates, people);
     const portfolio = createPortfolio(data);
+    const lumpSumTax = dcLumpSumTax(data, self);
     const results: AnnualResult[] = [];
 
     for (let age = settings.startAge; age <= settings.endAge; age++) {
@@ -94,7 +96,8 @@ export function calculateSimulation(data: ProjectData): AnnualResult[] {
         expense.investment = investment;
         const loanBalance = waived ? 0 : loan.balances[age] ?? 0;
         const taxes = householdTax(data, year, byPerson, loanBalance, ideco);
-        expense.tax = taxes.tax;
+        // A lump sum paid to survivors is not taxed as income.
+        expense.tax = taxes.tax + (dead ? 0 : lumpSumTax(year, portfolio.dcDue(age), portfolio.dcYears()));
         expense.socialInsurance = taxes.socialInsurance;
         expense.total = Object.values(expense).reduce((sum, amount) => sum + amount, 0);
 

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { calculateSimulation } from '../logic/engine';
 import { initialData } from '../store/initialData';
-import { explain, improvements, livingCutNeeded, reduceLiving, shortageAge } from './insights';
+import { explain, improvements, livingCutNeeded, reduceLiving, shortageAge, stressTests } from './insights';
 import { starterPlan } from './planEdits';
 import { normalizeProjectData } from './projectDataNormalizer';
 
@@ -51,4 +51,13 @@ it('finds the smallest saving that avoids a shortage', () => {
     expect(shortageAge(calculateSimulation(reduceLiving(plans.short, cut)))).toBeUndefined();
     expect(shortageAge(calculateSimulation(reduceLiving(plans.short, cut - 0.1)))).toBeDefined();
     expect(livingCutNeeded(plans.unaffordable)).toBeUndefined();
+});
+
+it('shows worse outcomes when returns, prices or pay disappoint', () => {
+    const closing = calculateSimulation(plans.sample).at(-1)!.assets.total;
+    const risks = stressTests(plans.sample);
+    expect(risks.map(r => r.id)).toEqual(['returns', 'prices', 'salary', 'longevity']);
+    for (const risk of risks.slice(0, 3)) expect(risk.total).toBeLessThan(closing);
+    expect(risks[3].age).toBe(100);
+    expect(stressTests(plans.retired).map(r => r.id)).toEqual(['prices', 'longevity']);
 });

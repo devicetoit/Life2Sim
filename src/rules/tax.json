@@ -79,7 +79,16 @@
     "family_exemption_per_person": 350000,
     "family_exemption_extra": 310000
   },
+  "retirement_income": {
+    "yearly": 400000,
+    "long_yearly": 700000,
+    "long_from": 20,
+    "minimum": 800000,
+    "overlap": { "effective_from": "2026-01-01", "dc_after_retirement_years": 19, "retirement_after_dc_years": 9 }
+  },
   "sources": [
+    "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1420.htm",
+    "https://www.yamada-partners.jp/reform/r7/k08-review-of-adjustment-provisions-for-retirement-income-deduction",
     "https://www.city.edogawa.tokyo.jp/e013/kurashi/zeikin/juminzei/zei_gaiyo/hikazei.html",
     "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2025/pdf/Q/Q17.pdf",
     "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/Q/Q17.pdf",

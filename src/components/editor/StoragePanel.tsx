@@ -114,7 +114,7 @@ export function StoragePanel({ cloud }: { cloud: CloudPlan }) {
     };
 
     return <div className="storage">
-        <p className="hint">自動保存はありません。保存対象は現在の入力条件です。比較用のプランは含まれません。</p>
+        <p className="hint">再読み込みでは入力が残りますが、タブを閉じると消えます。残すプランは保存してください。保存対象は現在の入力条件です。比較用のプランは含まれません。</p>
         {notice.text && <p role={notice.failed ? 'alert' : 'status'} className={notice.failed ? 'error' : 'notice'}>{notice.text}</p>}
         <section>
             <h3><Download size={17} />ファイル</h3>

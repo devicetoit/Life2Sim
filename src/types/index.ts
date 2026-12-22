@@ -189,6 +189,7 @@ export interface SimulationSettings {
         autoSpouseDeductionEnabled?: boolean;
         autoDependentDeductionEnabled?: boolean;
         retirementYearsOfService?: number;
+        dcPastYears?: number; // 開始前年までのDC加入年数
         deductionSpouseYen?: number;
         deductionMedicalYen?: number;
         deductionOtherYen?: number;

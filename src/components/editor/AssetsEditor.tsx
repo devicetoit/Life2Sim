@@ -68,6 +68,11 @@ export function AssetsEditor({ data, update }: EditorProps) {
                 update(d => ({ ...d, settings: { ...settings, assetTransferAges: { ...transfer, investment } } }))} />
             <Numeric label="DC移管年齢" value={transfer?.dc ?? 65} unit="歳" onChange={dc =>
                 update(d => ({ ...d, settings: { ...settings, assetTransferAges: { ...transfer, dc } } }))} />
+            {assets.some(a => a.type === 'dc') && <>
+                <Numeric label="DCのこれまでの加入年数" value={settings.policy?.dcPastYears} unit="年" max={60} onChange={dcPastYears =>
+                    update(d => ({ ...d, settings: { ...d.settings, policy: { ...d.settings.policy, dcPastYears } } }))} />
+                <p className="hint">移管時に一時金として受け取り、退職所得として税金を引きます。加入年数が長いほど税金が減ります。</p>
+            </>}
             <Toggle label="投資を一括移管せず、不足分だけ取り崩す" checked={!!strategy?.enabled}
                 onChange={enabled => update(d => ({ ...d, settings: { ...settings,
                     retirementWithdrawalStrategy: { ...strategy, enabled } } }))} />

@@ -128,6 +128,11 @@ export function parseProject(input: unknown) {
     if (!parsed.success) {
         const issue = parsed.error.issues[0];
         const path = issue.path.map(key => typeof key === 'number' ? (key + 1) + '件目' : labels[String(key)] ?? String(key)).join(' / ');
+        if (path === '基本設定・制度 / 開始年齢') {
+            // The start age also follows from the birth year and the start year.
+            const value = (input as { settings: { startAge: unknown } }).settings.startAge;
+            throw new Error('開始年齢が' + value + '歳になっています。生年・開始年・開始年齢を確認してください。');
+        }
         const percentage = ['annualGrowthRate', 'annualDecayRate', 'salaryBonusRatio', 'investmentTaxRate',
             'livingCostFactor', 'independentChildFactor'].includes(String(issue.path.at(-1)));
         const bound = (value: number | bigint) => percentage ? Number(value) * 100 + '%' : String(value);

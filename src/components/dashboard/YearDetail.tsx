@@ -26,7 +26,7 @@ export function YearDetail({ results, selected: r, choose, baseline, assets }: D
 
     return <section aria-label="選択年の内訳" className="year-detail">
         <div className="year-heading">
-            <h3><Crosshair size={17} />年ごとの内訳<small>万円</small></h3>
+            <h2><Crosshair size={17} />年ごとの内訳<small>万円</small></h2>
             <div className="year-step">
                 <button aria-label="前年" disabled={r === results[0]} className="icon-button" onClick={() => choose(r.year - 1)}><ChevronLeft size={18} /></button>
                 <select aria-label="内訳を表示する年" value={r.year} onChange={e => choose(+e.currentTarget.value)}>

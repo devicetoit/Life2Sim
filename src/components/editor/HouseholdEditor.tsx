@@ -27,10 +27,11 @@ export function HouseholdEditor({ data, update }: EditorProps) {
         </Group>
         {people.map(person => {
             const self = person.relation === 'self';
+            const role = { self: '本人', spouse: '配偶者', child: '子', other: 'その他' }[person.relation];
             const edit = (patch: Partial<Person>) => update(d => ({ ...d, people: replaceRow(d.people, person, patch) }));
             const remove = () => {
                 const message = (person.name || 'この家族') + 'と、関連する収入・個人固定費・教育費を削除しますか？';
-                if (window.confirm(message)) update(d => removePerson(d, person.id));
+                if (window.confirm(message)) update(d => removePerson(d, person.id), person.name || role);
             };
             const changeRelation = (relation: Person['relation']) => {
                 if (person.relation === 'child' && !window.confirm('この子の教育費設定を外して続柄を変更しますか？')) return;
@@ -41,7 +42,6 @@ export function HouseholdEditor({ data, update }: EditorProps) {
                         : d.educationPlans.filter(plan => plan.childId !== person.id)
                 }));
             };
-            const role = { self: '本人', spouse: '配偶者', child: '子', other: 'その他' }[person.relation];
             return <Group key={person.id} title={role + ' ' + (person.name === role ? '' : person.name)}
                 onRemove={self ? undefined : remove}>
                 <TextField label="名前" value={person.name} onChange={name => edit({ name })} />

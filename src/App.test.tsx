@@ -68,7 +68,10 @@ it('lets a user correct the period, including a single year without 65', async (
     await mount();
     input('終了年齢', 20);
     expect(app().error).toMatch(/終了年齢/);
-    expect(screen.queryByRole('region', { name: '試算の要点' })).toBeNull();
+    expect(screen.getByText(/直前の結果を表示しています/)).toBeTruthy();
+    expect(button(/95歳の資産/)).toBeTruthy();
+    expect(screen.getByLabelText('終了年齢').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('開始年齢').getAttribute('aria-invalid')).toBeNull();
     input('終了年齢', 35);
     expect(screen.getByText('試算対象外')).toBeTruthy();
     expect(screen.getByRole('img', { name: /35歳から35歳/ })).toBeTruthy();
@@ -200,7 +203,7 @@ it('retains the chosen year and view across invalid edits and only falls back ou
     selectOption('内訳を表示する年', '2040');
     click('年間収支');
     input('終了年齢', 30);
-    expect(screen.queryByLabelText('内訳を表示する年')).toBeNull();
+    expect(selectedYear()).toBe('2040');
     input('終了年齢', 95);
     expect(selectedYear()).toBe('2040');
     expect(button('年間収支').getAttribute('aria-pressed')).toBe('true');
@@ -316,4 +319,48 @@ it('starts from a family with a home and tries an idea against the original', as
     expect(app().results.at(-1)!.assets.total).toBeGreaterThan(before.at(-1)!.assets.total);
     click('元に戻す');
     expect(app().results).toBe(before);
+}, 15000);
+
+it('names the field behind an error and never offers ideas for an unfinished entry', async () => {
+    await mount();
+    await screen.findByRole('button', { name: '生活費を月1万円減らすを試す' }, { timeout: 5000 });
+    fireEvent.change(screen.getAllByLabelText('生年')[0], { target: { value: '198' } });
+    expect(screen.getByRole('alert').textContent).toContain('生年・開始年・開始年齢');
+    const birth = screen.getAllByLabelText('生年')[0];
+    expect(birth.getAttribute('aria-invalid')).toBe('true');
+    expect(birth.getAttribute('aria-describedby')).toContain(screen.getByRole('alert').id);
+    expect((button('生活費を月1万円減らすを試す') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(birth, { target: { value: '1990' } });
+    expect(birth.getAttribute('aria-invalid')).toBeNull();
+}, 15000);
+
+it('undoes a removal until something else changes', async () => {
+    await mount();
+    click('収入');
+    const before = app();
+    fireEvent.click(screen.getAllByRole('button', { name: /給与.*を削除/ })[0]);
+    expect(app().data.incomes).toHaveLength(before.data.incomes.length - 1);
+    expect(document.activeElement).toBe(button('元に戻す'));
+    click('元に戻す');
+    expect(app().data).toBe(before.data);
+    expect(app().results).toEqual(before.results);
+    expect(screen.queryByRole('button', { name: '元に戻す' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /給与.*を削除/ })[0]);
+    fireEvent.change(screen.getAllByLabelText('収入金額')[0], { target: { value: '300' } });
+    expect(screen.queryByRole('button', { name: '元に戻す' })).toBeNull();
+}, 15000);
+
+it('asks before discarding a partly entered plan, but not an untouched one', async () => {
+    await mount();
+    const ask = vi.mocked(window.confirm);
+    click('新しいプランを作る');
+    click('閉じる');
+    expect(ask).not.toHaveBeenCalled();
+    click('新しいプランを作る');
+    input('今年の年齢', 42);
+    ask.mockReturnValueOnce(false);
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect((screen.getByLabelText('今年の年齢') as HTMLInputElement).value).toBe('42');
+    click('閉じる');
+    expect(screen.queryByRole('dialog')).toBeNull();
 }, 15000);

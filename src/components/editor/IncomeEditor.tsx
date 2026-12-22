@@ -29,7 +29,7 @@ export function IncomeEditor({ data, update, year }: EditorProps) {
             const person = people.find(p => p.id === row.personId);
             const inactive = ignoresIncome(data, row);
             const edit = (patch: Partial<Income>) => update(d => ({ ...d, incomes: replaceRow(d.incomes, row, patch) }));
-            const remove = () => update(d => ({ ...d, incomes: d.incomes.filter(i => i !== row) }));
+            const remove = () => update(d => ({ ...d, incomes: d.incomes.filter(i => i !== row) }), row.name);
             const peaked = row.peakAge != null && row.peakAmount != null;
             const age = year != null && person ? year - person.birthYear : undefined;
             return <Group key={row.id} open={!inactive} title={person?.name + ' ' + row.name + (inactive ? '（休止中）' : '')} onRemove={remove}>

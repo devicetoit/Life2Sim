@@ -1,11 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, ChevronRight, CircleDollarSign, FolderOpen, GraduationCap, House,
-    Maximize2, PiggyBank, Receipt, SlidersHorizontal, Users, Wallet, X, type LucideIcon } from 'lucide-react';
+    Maximize2, PiggyBank, Receipt, RotateCcw, SlidersHorizontal, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useStore } from '../../store';
 import { formatWholeMan } from '../../lib/format';
 import type { Section } from '../../lib/sections';
 import type { CloudPlan } from '../../lib/useCloudPlan';
-import type { EditorProps } from './Fields';
+import type { ProjectData } from '../../types';
+import { FieldError, type EditorProps } from './Fields';
 import { HouseholdEditor } from './HouseholdEditor';
 import { IncomeEditor } from './IncomeEditor';
 import { SpendingEditor } from './SpendingEditor';
@@ -40,7 +41,7 @@ interface EditorPanelProps {
 }
 
 export default function DataEditor({ section, select, toggle, expanded, cloud, year }: EditorPanelProps) {
-    const { data, updateData: update, error, results } = useStore();
+    const { data, updateData, error, results } = useStore();
     const Component = sections[section].component;
     const next = keys[keys.indexOf(section) + 1];
     const last = results[results.length - 1];
@@ -48,6 +49,25 @@ export default function DataEditor({ section, select, toggle, expanded, cloud, y
     useEffect(() => {
         if (scroll.current) scroll.current.scrollTop = 0;
     }, [section]);
+
+    const messageId = useId();
+    const touched = useRef('');
+    const [culprit, setCulprit] = useState('');
+    const [removal, setRemoval] = useState<{ label: string; before: ProjectData; after: ProjectData }>();
+    // Any later change ends the offer, because undoing would discard that change as well.
+    const undoable = removal?.after === data ? removal : undefined;
+    const undoButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        // The pressed button has gone, so the keyboard continues from here.
+        if (undoable) undoButton.current?.focus({ preventScroll: true });
+    }, [undoable]);
+    const update: EditorProps['update'] = (updater, removed) => {
+        const before = useStore.getState();
+        updateData(updater);
+        const after = useStore.getState();
+        if (after.error && !before.error) setCulprit(touched.current);
+        if (removed && after.data !== before.data) setRemoval({ label: removed, before: before.data, after: after.data });
+    };
     return <div className="data-editor">
         <div className="panel-header">
             <h2><SlidersHorizontal size={18} />試算条件</h2>
@@ -63,15 +83,27 @@ export default function DataEditor({ section, select, toggle, expanded, cloud, y
                 </button>;
             })}
         </nav>
-        {error && <div role="alert" className="error">{error}</div>}
-        <div ref={scroll} className="editor-scroll" tabIndex={0} aria-label={sections[section].label + 'の設定'} role="region">
+        <div ref={scroll} className="editor-scroll" tabIndex={0} aria-label={sections[section].label + 'の設定'} role="region"
+            onClickCapture={() => { touched.current = ''; }}
+            onChangeCapture={event => { touched.current = (event.target as HTMLElement).id; }}>
+            <FieldError.Provider value={error ? { input: culprit, message: messageId } : null}>
             <div key={section} className="editor-fields">
                 {section === 'events' && <ScenarioEditor data={data} update={update} />}
                 {Component ? <Component data={data} update={update} year={year} /> : <StoragePanel cloud={cloud} />}
                 {next && <button className="next-section" onClick={() => select(next)}>
                     次へ {sections[next].label}<ChevronRight size={16} /></button>}
             </div>
+            </FieldError.Provider>
         </div>
+        {/* Below the fields, so that a message never moves the one being edited. */}
+        {error && <div role="alert" id={messageId} className="error">{error}</div>}
+        {undoable && <div className="undo-bar" role="status">
+            <span>「{undoable.label}」を削除しました</span>
+            <button ref={undoButton} onClick={() => {
+                updateData(() => undoable.before);
+                scroll.current?.focus({ preventScroll: true });
+            }}><RotateCcw size={15} />元に戻す</button>
+        </div>}
         {expanded && <div className="editor-footer">
             <span>{last ? last.age + '歳の資産 ' + formatWholeMan(last.assets.total) : '入力を確認してください'}</span>
             <button className="primary" onClick={toggle}>結果を見る</button>

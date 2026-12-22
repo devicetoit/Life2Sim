@@ -5,7 +5,7 @@ import { Add, Choice, EditorProps, Group, Numeric, TextField, Toggle, replaceRow
 
 export function HousingEditor({ data, update }: EditorProps) {
     const h = data.housing;
-    const patch = (next: Partial<Housing>) => update(d => ({ ...d, housing: { ...d.housing, ...next } }));
+    const patch = (next: Partial<Housing>, removed?: string) => update(d => ({ ...d, housing: { ...d.housing, ...next } }), removed);
     const { year, bonus, supported, preset } = mortgagePreset(data);
     const credit = mortgageCreditTerms(h);
     const periods = h.interestPeriods;
@@ -38,7 +38,7 @@ export function HousingEditor({ data, update }: EditorProps) {
                         onChange={years => patch({ interestPeriods: replaceRow(periods, row, { years }) })} />
                     <Numeric label="金利" value={row.rate} unit="%"
                         onChange={rate => patch({ interestPeriods: replaceRow(periods, row, { rate }) })} />
-                    <button className="remove-item" aria-label="金利期間を削除" onClick={() => patch({ interestPeriods: periods.filter(r => r !== row) })}>削除</button>
+                    <button className="remove-item" aria-label="金利期間を削除" onClick={() => patch({ interestPeriods: periods.filter(r => r !== row) }, '第' + (i + 1) + '期の金利')}>削除</button>
                 </div>)}
                 <Add onClick={() => patch({ interestPeriods: [...periods, { years: 5, rate: h.interestRate }] })}>金利期間を追加</Add>
             </Group>
@@ -48,7 +48,7 @@ export function HousingEditor({ data, update }: EditorProps) {
                         onChange={age => patch({ prepayments: replaceRow(prepayments, row, { age }) })} />
                     <Numeric label="金額" unit="万円" value={row.amount}
                         onChange={amount => patch({ prepayments: replaceRow(prepayments, row, { amount }) })} />
-                    <button className="remove-item" aria-label="繰上返済を削除" onClick={() => patch({ prepayments: prepayments.filter(p => p !== row) })}>削除</button>
+                    <button className="remove-item" aria-label="繰上返済を削除" onClick={() => patch({ prepayments: prepayments.filter(p => p !== row) }, row.age + '歳の繰上返済')}>削除</button>
                 </div>)}
                 <Add onClick={() => patch({ prepayments: [...prepayments, {
                     id: newId(), age: h.purchaseAge + Math.min(10, h.loanTerm - 1), amount: 0

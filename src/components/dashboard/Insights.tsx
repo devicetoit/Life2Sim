@@ -7,6 +7,7 @@ import { formatSigned, formatWholeMan as man } from '../../lib/format';
 interface Props {
     data: ProjectData;
     results: AnnualResult[];
+    disabled: boolean;
     comparing: boolean;
     tryIdea: (idea: Idea) => void;
 }
@@ -14,7 +15,7 @@ interface Props {
 function Flow({ title, items, max }: { title: string; items: { label: string; value: number }[]; max: number }) {
     const total = items.reduce((sum, i) => sum + i.value, 0);
     return <div>
-        <h4>{title}<strong>{man(total)}</strong></h4>
+        <h3>{title}<strong>{man(total)}</strong></h3>
         <dl>{items.map(({ label, value }) => <div key={label}>
             <dt>{label}</dt><dd>{man(value)}</dd>
             <span className="flow-bar" aria-hidden><i style={{ width: value / max * 100 + '%' }} /></span>
@@ -50,9 +51,9 @@ function effect(now?: number, next?: number) {
     return next === now ? '・不足は' + next + '歳のまま' : '・不足は' + now + '歳→' + next + '歳' + (next < now ? '（早まる）' : '');
 }
 
-function Ideas({ found, current, lastAge, comparing, tryIdea }: {
+function Ideas({ found, current, disabled, lastAge, comparing, tryIdea }: {
     found?: Found; current: boolean; lastAge: number;
-} & Pick<Props, 'comparing' | 'tryIdea'>) {
+} & Pick<Props, 'disabled' | 'comparing' | 'tryIdea'>) {
     return <section className="insight" aria-labelledby="ideas-title" aria-busy={!current}>
         <h2 id="ideas-title"><Lightbulb size={18} />条件を変えるとどうなるか</h2>
         {!found ? <p className="hint">効果を計算しています…</p> : <>
@@ -64,7 +65,7 @@ function Ideas({ found, current, lastAge, comparing, tryIdea }: {
             {found.ideas.length ? <ul className="ideas">{found.ideas.map(idea => <li key={idea.id}>
                 <span><strong>{idea.label}</strong>
                     <small>{lastAge}歳の資産 {formatSigned(idea.gain)}万円{effect(found.shortage, idea.shortage)}</small></span>
-                <button disabled={!current} aria-label={idea.label + 'を試す'} onClick={() => tryIdea(idea)}>試す</button>
+                <button disabled={!current || disabled} aria-label={idea.label + 'を試す'} onClick={() => tryIdea(idea)}>試す</button>
             </li>)}</ul> : <p className="hint">この条件で試せる見直し案はありません。</p>}
             <p className="hint">1つずつ変えた場合の差で、効果の大きい順です。{comparing
                 ? '「試す」を押すと今の条件に重ねて反映します。' : '「試す」を押すと変更前との比較が始まり、「元に戻す」で戻せます。'}</p>
@@ -84,7 +85,7 @@ function Risks({ found, current }: { found: Found; current: boolean }) {
     </section>;
 }
 
-export function Insights({ data, results, comparing, tryIdea }: Props) {
+export function Insights({ data, results, disabled, comparing, tryIdea }: Props) {
     const [found, setFound] = useState<{ results: AnnualResult[] } & Found>();
     useEffect(() => {
         // Wait for a pause in typing because every idea runs the whole projection.
@@ -106,7 +107,7 @@ export function Insights({ data, results, comparing, tryIdea }: Props) {
     const current = found?.results === results;
     return <div className="insights">
         <Reasons results={results} />
-        <Ideas found={found} current={current} lastAge={results[results.length - 1].age} comparing={comparing} tryIdea={tryIdea} />
+        <Ideas found={found} current={current} disabled={disabled} lastAge={results[results.length - 1].age} comparing={comparing} tryIdea={tryIdea} />
         {found && <Risks found={found} current={current} />}
     </div>;
 }

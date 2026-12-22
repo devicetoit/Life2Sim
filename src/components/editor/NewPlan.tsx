@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { firstPlan, type AdultInput, type FirstPlanInput } from '../../lib/firstPlan';
 import { useStore } from '../../store';
@@ -59,6 +59,10 @@ export function NewPlan({ close }: { close: () => void }) {
     const [children, setChildren] = useState<number[]>([]);
     const [home, setHome] = useState<HomeType>('rent');
     const year = new Date().getFullYear();
+    const entered = useRef(false);
+    const leave = () => {
+        if (!entered.current || window.confirm('入力した内容を破棄して閉じますか？')) close();
+    };
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -90,13 +94,13 @@ export function NewPlan({ close }: { close: () => void }) {
             setError(e instanceof Error ? e.message : '入力を確認してください。');
         }
     };
-    return <Modal title="新しいプラン" close={close} className="new-plan">
+    return <Modal title="新しいプラン" close={leave} className="new-plan">
         <div className="panel-header">
             <h2>自分のプランを作る</h2>
-            <button className="icon-button" aria-label="閉じる" onClick={close}><X size={20} /></button>
+            <button className="icon-button" aria-label="閉じる" onClick={leave}><X size={20} /></button>
         </div>
         <p>{year}年から試算します。おおよその金額で始めて、あとから細かく直せます。</p>
-        <form onSubmit={submit}>
+        <form onSubmit={submit} onChange={() => { entered.current = true; }}>
             <Part title="あなた"><Adult id="self" who="" sex="male" /></Part>
             <Part title="家族">
                 <Toggle label="配偶者がいる" checked={spouse} onChange={setSpouse} />

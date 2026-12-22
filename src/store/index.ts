@@ -24,6 +24,8 @@ export interface PlanStore extends PlanState {
     // Identifies a loaded plan, never an edit or an exported field.
     planId: number;
     error: string | null;
+    // The last valid plan, kept while the current entry has an error.
+    stale: Snapshot | null;
     comparison: (PlanState & { external: boolean }) | null;
     setData: (data: unknown, source?: PlanStore['source']) => void;
     updateData: (updater: (prev: ProjectData) => ProjectData) => void;
@@ -69,16 +71,19 @@ function syncCopies(state: PlanStore, destination: Destination, saved?: ProjectD
 export const useStore = create<PlanStore>((set, get) => ({
     ...planState(initialData, 'sample'),
     planId: 0,
-    error: null, comparison: null,
+    error: null, stale: null, comparison: null,
     setData: (input, source = 'file') => {
         // External data is committed only after both validation and simulation succeed.
-        set({ ...planState(input, source), planId: get().planId + 1, error: null, comparison: null });
+        set({ ...planState(input, source), planId: get().planId + 1, error: null, stale: null, comparison: null });
     },
     updateData: updater => {
-        const data = updater(get().data);
-        if (data !== get().data) {
-            const source = get().source === 'sample' ? 'plan' : get().source;
-            set({ ...evaluate(data), source, dirty: true, copies: [] });
+        const previous = get();
+        const data = updater(previous.data);
+        if (data !== previous.data) {
+            const source = previous.source === 'sample' ? 'plan' : previous.source;
+            const next = evaluate(data);
+            const stale = next.error ? previous.stale ?? { data: previous.data, results: previous.results } : null;
+            set({ ...next, stale, source, dirty: true, copies: [] });
         }
     },
     reset: () => get().setData(initialData, 'sample'),
@@ -96,7 +101,7 @@ export const useStore = create<PlanStore>((set, get) => ({
         if (comparison) {
             const { data, results, copies, dirty, source } = comparison;
             const planId = comparison.external ? get().planId + 1 : get().planId;
-            set({ data, results, copies, source, planId, error: null, dirty, comparison: null });
+            set({ data, results, copies, source, planId, error: null, stale: null, dirty, comparison: null });
         }
     },
     unpin: () => set({ comparison: null })

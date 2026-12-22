@@ -26,7 +26,7 @@ export function SpendingEditor({ data, update }: EditorProps) {
                 ...d, livingCostSteps: replaceRow(d.livingCostSteps, step, patch)
             }));
             return <Group key={step.id} title={step.startAge + '歳から 月' + formatMan(monthlyLiving(step))}
-                onRemove={() => update(d => ({ ...d, livingCostSteps: d.livingCostSteps.filter(s => s !== step) }))}>
+                onRemove={() => update(d => ({ ...d, livingCostSteps: d.livingCostSteps.filter(s => s !== step) }), step.startAge + '歳からの生活費')}>
                 <Numeric label="生活費の開始年齢" value={step.startAge} unit="歳" onChange={v => edit({ startAge: v })} />
                 {(Object.keys(breakdownLabels) as (keyof LivingCostBreakdown)[]).map(key =>
                     <Numeric key={key} label={breakdownLabels[key]} unit="万円" value={step.breakdown[key] ?? 0}
@@ -41,7 +41,7 @@ export function SpendingEditor({ data, update }: EditorProps) {
                 ...d, personalFixedCosts: replaceRow(d.personalFixedCosts, row, patch)
             }));
             return <Group key={row.id} title={row.name + ' 月' + formatMan(row.amount)}
-                onRemove={() => update(d => ({ ...d, personalFixedCosts: d.personalFixedCosts.filter(c => c !== row) }))}>
+                onRemove={() => update(d => ({ ...d, personalFixedCosts: d.personalFixedCosts.filter(c => c !== row) }), row.name)}>
                 <TextField label="固定費名" value={row.name} onChange={name => edit({ name })} />
                 <Choice label="費用区分" value={row.kind ?? 'fixed'} options={{ fixed: '固定費', insurance: '保険料' }}
                     onChange={kind => edit({ kind })} />

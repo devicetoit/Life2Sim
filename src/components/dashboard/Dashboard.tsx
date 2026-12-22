@@ -25,6 +25,8 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
     const { data, dirty, source, error, results, comparison, pin, unpin, restore } = plan;
     // An entry appears at once. The report follows, and a newer entry interrupts its rendering.
     const shown = useDeferredValue(plan);
+    // While an entry has an error, the last valid result stays in place.
+    const valid = shown.stale ?? shown;
     const [newPlan, setNewPlan] = useState(false);
     const [section, select] = useState<Section>('household');
     const [expanded, setExpanded] = useState(false);
@@ -32,7 +34,7 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
     const [overview, setOverview] = useState(false);
     const [selection, setSelection] = useState<{ planId: number; year: number }>();
     const year = selection?.planId === shown.planId ? selection.year : undefined;
-    const summary = useMemo(() => shown.results.length ? projection(shown.results, year) : undefined, [shown.results, year]);
+    const summary = useMemo(() => projection(valid.results, year), [valid.results, year]);
     const choose = useCallback((year: number) => setSelection({ planId: shown.planId, year }), [shown.planId]);
     const sidebar = wide && !overview;
     const edit = useCallback((key: Section) => {
@@ -46,7 +48,7 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
     const panel = <RecoveryBoundary name="編集画面" close={expanded ? () => setExpanded(false) : undefined}>
         <Suspense fallback={<p role="status">編集画面を準備しています…</p>}>
             <DataEditor section={section} select={select} toggle={() => setExpanded(!expanded)}
-                cloud={cloud} expanded={expanded} year={summary?.selected.year} />
+                cloud={cloud} expanded={expanded} year={summary.selected.year} />
         </Suspense>
     </RecoveryBoundary>;
 
@@ -76,21 +78,24 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
             </div>
         </header>
         <div className={overview ? 'layout overview' : 'layout'}>
-            <main className="workspace">
+            <main className={shown.stale ? 'workspace stale' : 'workspace'}>
                 <div className="report-header">
                     <div>
                         <div className="title">
                             <h1>ライフプラン</h1>
                             <span className="source">{labels[source]}</span>
                         </div>
-                        <p className="period"><CalendarDays size={15} />
-                            {error ? '入力を確認してください' : startAge + '〜' + endAge + '歳 ' + baseYear + '〜' + results[results.length - 1].year + '年'}
+                        <p className={error ? 'period negative' : 'period'}><CalendarDays size={15} />
+                            {error ? '入力を確認してください。直前の結果を表示しています。' : startAge + '〜' + endAge + '歳 ' + baseYear + '〜' + results[results.length - 1].year + '年'}
                         </p>
                     </div>
                     {!comparison && <button onClick={pin} disabled={!!error} className="pin">
                         <ArrowLeftRight size={17} />比較を始める
                     </button>}
                 </div>
+                {error && !sidebar && <div className="error entry-error">
+                    <span>{error}</span><button onClick={review}>入力内容を確認</button>
+                </div>}
                 {source === 'sample' && !dirty && !comparison && <div className="sample-banner">
                     <span>3人家族のサンプルを表示中です。</span>
                     <button className="text-action" onClick={() => setNewPlan(true)}>自分の条件で始める<span aria-hidden>→</span></button>
@@ -111,7 +116,8 @@ export function Dashboard({ cloud }: { cloud: CloudPlan }) {
                     </div>
                 </div>}
                 <RecoveryBoundary key={shown.planId} name="試算結果">
-                    <Report data={shown.data} results={shown.results} comparison={shown.comparison} error={shown.error} edit={edit} summary={summary} choose={choose} overview={overview} review={review} />
+                    <Report data={valid.data} results={valid.results} comparison={shown.comparison} stale={!!shown.stale}
+                        edit={edit} summary={summary} choose={choose} overview={overview} />
                 </RecoveryBoundary>
                 <Guide cloud={cloud.available} />
             </main>

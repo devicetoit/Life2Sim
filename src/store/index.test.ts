@@ -35,9 +35,13 @@ it('keeps invalid local edits correctable without showing the old calculation', 
     state().updateData(d => ({ ...d, settings: { ...d.settings, endAge: 30 } }));
     expect(state().error).toBeTruthy();
     expect(state().results).toHaveLength(0);
+    expect(state().stale?.results.at(-1)?.age).toBe(95);
+    state().updateData(d => ({ ...d, settings: { ...d.settings, endAge: 20 } }));
+    expect(state().stale?.results.at(-1)?.age).toBe(95);
     state().updateData(d => ({ ...d, settings: { ...d.settings, endAge: 64 } }));
     expect(state().error).toBeNull();
     expect(state().results.at(-1)?.age).toBe(64);
+    expect(state().stale).toBeNull();
 });
 
 it('reads a separate comparison file without replacing edits or a valid reference on failure', () => {

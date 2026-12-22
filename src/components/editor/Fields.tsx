@@ -1,12 +1,16 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
 import type { ProjectData } from '../../types';
 
 export interface EditorProps {
     data: ProjectData;
     year?: number;
-    update: (updater: (data: ProjectData) => ProjectData) => void;
+    // Naming what was removed offers to undo it.
+    update: (updater: (data: ProjectData) => ProjectData, removed?: string) => void;
 }
+
+// The input whose entry caused the current error, and the element that explains it.
+export const FieldError = createContext<{ input: string; message: string } | null>(null);
 
 interface NumberProps {
     label: string;
@@ -21,13 +25,17 @@ interface NumberProps {
 }
 
 export function Numeric({ label, value, unit, min = 0, max, disabled, onChange, onClear, placeholder }: NumberProps) {
+    const id = useId();
     const unitId = useId();
+    const failure = useContext(FieldError);
+    const failed = failure?.input === id;
     const [blank, setBlank] = useState(false);
     return <label className="field">
         <span>{label}</span>
         <span className="number-box">
-            <input aria-label={label} type="number" min={min} max={max} step="any" disabled={disabled}
-                aria-describedby={unit ? unitId : undefined} inputMode={min >= 0 ? 'decimal' : undefined}
+            <input id={id} aria-label={label} type="number" min={min} max={max} step="any" disabled={disabled}
+                aria-invalid={failed || undefined}
+                aria-describedby={[unit && unitId, failed && failure.message].filter(Boolean).join(' ') || undefined} inputMode={min >= 0 ? 'decimal' : undefined}
                 onBlur={() => setBlank(false)} placeholder={placeholder}
                 value={blank && value === 0 ? '' : value ?? ''} onChange={event => {
                     const v = event.currentTarget.value;

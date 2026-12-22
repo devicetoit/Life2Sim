@@ -9,7 +9,7 @@ export function EventsEditor({ data, update }: EditorProps) {
         {data.events.map(row => {
             const edit = (patch: Partial<LifeEvent>) => update(d => ({ ...d, events: replaceRow(d.events, row, patch) }));
             return <Group key={row.id} title={row.name + ' ' + row.startAge + '歳'}
-                onRemove={() => update(d => ({ ...d, events: d.events.filter(e => e !== row) }))}>
+                onRemove={() => update(d => ({ ...d, events: d.events.filter(e => e !== row) }), row.name)}>
                 <TextField label="イベント名" value={row.name} onChange={name => edit({ name })} />
                 <Choice label="収支区分" value={row.category} options={{
                     future_plan: '予定支出', irregular: '臨時支出', education_fund: '学資・満期金', surrender_value: '解約返戻金', other: 'その他支出'

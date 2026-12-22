@@ -22,7 +22,7 @@ export function AssetsEditor({ data, update }: EditorProps) {
             const remove = () => {
                 const count = data.contributions.filter(c => c.assetId === asset.id).length;
                 if (!count || window.confirm('この資産と関連する積立' + count + '件を削除しますか？')) {
-                    update(d => updateAsset(d, asset.id));
+                    update(d => updateAsset(d, asset.id), asset.name);
                 }
             };
             return <Group key={asset.id} title={asset.name + ' ' + formatMan(asset.initialAmount)}
@@ -49,7 +49,7 @@ export function AssetsEditor({ data, update }: EditorProps) {
                 ...d, contributions: replaceRow(d.contributions, row, patch)
             }));
             return <Group key={row.id} title={row.name + ' ' + (row.frequency === 'monthly' ? '月' : '年') + formatMan(row.amount)}
-                onRemove={() => update(d => ({ ...d, contributions: d.contributions.filter(c => c !== row) }))}>
+                onRemove={() => update(d => ({ ...d, contributions: d.contributions.filter(c => c !== row) }), row.name)}>
                 <TextField label="積立名" value={row.name} onChange={name => edit({ name })} />
                 <Choice<string> label="対象資産" value={row.assetId} options={Object.fromEntries(assets.map(a => [a.id, a.name]))}
                     onChange={assetId => edit({ assetId, account: accountType(row, assets.find(a => a.id === assetId)!) })} />

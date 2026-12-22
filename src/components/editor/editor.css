@@ -20,7 +20,10 @@
 }
 .section-nav button { min-height: 36px; padding: 6px 4px; border: 1px solid transparent; color: #435e64; background: #f3f6f6; font-size: 12.5px; gap: 6px; border-radius: 7px; }
 .section-nav button[aria-pressed=true] { background: var(--green); border-color: var(--green); color: white; }
-.data-editor > .error { margin: 10px 16px 0; }
+.data-editor > .error, .undo-bar { margin: 8px 16px 12px; }
+.undo-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 9px; background: var(--ink); color: white; font-size: 13px; }
+.undo-bar span { min-width: 0; overflow-wrap: anywhere; }
+.undo-bar button { flex-shrink: 0; }
 .editor-scroll { min-height: 0; flex: 1; overflow: auto; scrollbar-width: thin; scrollbar-color: #aec8c5 transparent; }
 .editor-scroll:focus-visible { outline-offset: -3px; }
 .editor-fields { padding: 15px 17px 20px; display: flex; flex-direction: column; gap: 13px; }
@@ -55,7 +58,7 @@
     padding: 6px 9px;
     gap: 4px;
     background: #fbfcfc;
-    border: 1px solid #cedcdc;
+    border: 1px solid var(--field);
     border-radius: 7px;
     color: var(--ink);
     font-size: 14px;
@@ -74,7 +77,8 @@
 .field input::placeholder { color: #74878b; font-size: 12px; font-weight: 400; }
 .field input[type=number]::-webkit-outer-spin-button, .field input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .field select:disabled, .number-box:has(input:disabled) { color: #607477; background: #edf2f2; }
-.number-box:has(input:user-invalid) { background-color: #fff5ef; border-color: #c57c68; }
+.number-box:has(input:user-invalid, [aria-invalid=true]) { background-color: #fff5ef; border-color: var(--danger); }
+.number-box:has([aria-invalid=true]):focus-within { outline-color: var(--danger); box-shadow: 0 0 0 3px #f9ded7; }
 .check-field { display: flex; align-items: center; gap: 9px; min-height: 34px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .check-field input { flex-shrink: 0; width: 17px; height: 17px; accent-color: var(--green); }
 .sub-fields summary { padding: 5px 0; color: var(--green); font-size: 12.5px; }
@@ -110,6 +114,7 @@
 .new-plan legend + * { clear: both; }
 .new-plan .child-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
 .new-plan .child-entry .icon-button { min-height: 44px; }
+.new-plan summary { padding-block: 4px; }
 .new-plan details ul { list-style: disc; padding: 6px 0 0 18px; }
 .new-plan .primary { min-height: 44px; font-size: 14px; }
 
@@ -123,6 +128,8 @@
     .editor-footer { padding: 10px 13px max(env(safe-area-inset-bottom), 10px); font-size: 12px; }
     .number-box, .field > :is(input,select) { min-height: 42px; font-size: 16px; }
     .section-nav button { min-height: 39px; }
+    .data-editor .icon-button, .new-plan .icon-button { width: 44px; min-height: 44px; }
+    .edit-group .remove-item, .undo-bar button { min-height: 44px; }
     .new-plan { padding: 17px; }
     .new-plan .edit-grid { gap: 13px; }
 }
@@ -141,7 +148,7 @@
 
 .storage textarea {
     font: 12px/1.45 ui-monospace, monospace;
-    border: 1px solid #bdcfcf;
+    border: 1px solid var(--field);
     border-radius: 8px;
     margin: 8px 0;
     padding: 8px;

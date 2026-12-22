@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useMemo, useRef, useState } from 'react';
-import { CircleAlert, ChartColumn, ChartNoAxesCombined, Layers, Table, TrendingDown } from 'lucide-react';
+import { ChartColumn, ChartNoAxesCombined, Layers, Table, TrendingDown } from 'lucide-react';
 import { useStore, type PlanStore } from '../../store';
 import type { AnnualGroup } from '../../lib/annualColumns';
 import { byYear, type projection } from '../../lib/projection';
@@ -23,27 +23,20 @@ const views = {
 };
 type View = keyof typeof views;
 
-interface ReportProps extends Pick<PlanStore, 'data' | 'results' | 'comparison' | 'error'> {
+interface ReportProps extends Pick<PlanStore, 'data' | 'results' | 'comparison'> {
     edit: (section: Section) => void;
-    summary?: ReturnType<typeof projection>;
+    stale: boolean;
+    summary: ReturnType<typeof projection>;
     choose: (year: number) => void;
     overview: boolean;
-    review: () => void;
 }
 
-export const Report = memo(function Report({ data, results, comparison, error, edit, summary, choose, overview, review }: ReportProps) {
+export const Report = memo(function Report({ data, results, comparison, stale, edit, summary, choose, overview }: ReportProps) {
     const [view, setView] = useState<View>('assets');
     const [group, setGroup] = useState<AnnualGroup>('概要');
     const [range, setRange] = useState<[number, number] | null>(null);
     const details = useRef<HTMLDivElement>(null);
     const baseline = useMemo(() => byYear(comparison?.results), [comparison]);
-
-    if (!summary) return <section className="invalid" role="alert">
-        <CircleAlert size={28} />
-        <h2>条件を修正すると試算を再開します</h2>
-        <p>{error}</p>
-        <button onClick={review}>入力内容を確認</button>
-    </section>;
 
     const { largestDrop, last, selected } = summary;
     const jump = (y: number) => {
@@ -80,7 +73,7 @@ export const Report = memo(function Report({ data, results, comparison, error, e
                 <YearDetail results={results} selected={selected} choose={choose} baseline={baseline} assets={data.assets} />
             </div>
         </div>
-        <Insights data={data} results={results} comparing={!!comparison} tryIdea={idea => {
+        <Insights data={data} results={results} disabled={stale} comparing={!!comparison} tryIdea={idea => {
             const plan = useStore.getState();
             if (!plan.comparison) plan.pin();
             plan.updateData(idea.apply);

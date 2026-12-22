@@ -64,7 +64,7 @@ export function scale(min: number, max: number, width: number, size: number) {
     const top = Math.max(bottom + 1, Math.ceil(max / unit));
     const ticks = Array.from({ length: top - bottom + 1 }, (_, i) => (i + bottom) * unit);
     const height = width < 500 ? 240 : 280;
-    const left = width < 500 ? 49 : 65;
+    const left = width < 500 ? 55 : 65;
     const right = width - (width < 500 ? 19 : 26);
     const span = height - 44;
     const pitch = (right - left) / Math.max(1, size - 1);

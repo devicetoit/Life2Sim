@@ -70,3 +70,17 @@ it('keeps a second cash account liquid before selling investments', () => {
     expect(result.financing.assetLiquidation).toBe(0);
     expect(result.assets.byCategory.fund).toBe(100);
 });
+
+it('gives survivors the DC balance in the year of death', () => {
+    const plan = example();
+    plan.assets[0].initialAmount = 100;
+    plan.assets[2].initialAmount = 1000;
+    plan.settings.deathAge = 40;
+    const years = calculateSimulation(plan);
+    const at = (age: number) => years.find(r => r.age === age)!;
+    expect(at(39).assets.byCategory.dc).toBe(1000);
+    expect(at(40).financing.assetTransfer).toBe(1000);
+    expect(at(40).assets.byCategory.dc).toBe(0);
+    expect(at(40).assets.available).toBe(at(40).assets.total);
+    expect(at(40).expense.tax).toBe(0);
+});

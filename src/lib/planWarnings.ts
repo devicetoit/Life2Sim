@@ -1,7 +1,7 @@
 import type { AnnualResult, ProjectData } from '../types';
 import { estimatesPension, isCouple } from '../logic/coverage';
 import { transferAge, withdrawalAge } from '../logic/settings';
-import { mortgageCreditTerms, mortgagePreset } from '../rules/housing';
+import { claimsMortgageCredit, mortgageCreditTerms, mortgagePreset } from '../rules/housing';
 import { formatMan } from './format';
 import type { Section } from './sections';
 
@@ -26,7 +26,7 @@ export function planWarnings(data: ProjectData, results: AnnualResult[]) {
     if (!p.autoNonEmployeeInsuranceEnabled && !p.retirementInsuranceAnnualYen && adults.some(person => last.year - person.birthYear >= 65)) {
         add('policy', '退職後の医療・介護保険料が試算に入っていません。「勤務先の保険以外の保険料を自動計算」をオンにするか、年額を入力してください。');
     }
-    if (!housing.rentOnly && !housing.owned && housing.mortgageTaxCreditEnabled && housing.loanAmount &&
+    if (!housing.rentOnly && !housing.owned && claimsMortgageCredit(housing) && housing.loanAmount &&
         (mortgageCreditTerms(housing).maxBalance > (mortgagePreset(data).preset.mortgageTaxCreditMaxLoanBalance ?? 0))) {
         add('housing', 'ローン減税の残高上限が新築の参考値を超えています。入居年と要件を確認してください。');
     }

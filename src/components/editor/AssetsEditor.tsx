@@ -15,7 +15,7 @@ export function AssetsEditor({ data, update }: EditorProps) {
     const setStrategy = (patch: typeof strategy) => update(d =>
         patchSettings(d, { retirementWithdrawalStrategy: { ...d.settings.retirementWithdrawalStrategy, ...patch } }));
     return <>
-        <p className="hint">最初の現金口座に毎年の収支を反映します。資金不足時はほかの現金、投資の順に取り崩します。DCは移管まで使えません。</p>
+        <p className="hint">最初の現金口座に毎年の収支を反映します。資金不足時はほかの現金、投資の順に取り崩します。DCは移管か本人の死亡まで使えません。</p>
         {assets.map(asset => {
             const edit = (patch: Partial<Asset>) => update(d => updateAsset(d, asset.id, { ...asset, ...patch }));
             const lastCash = asset.type === 'cash' && cashCount === 1;

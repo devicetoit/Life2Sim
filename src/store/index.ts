@@ -4,6 +4,7 @@ import { calculateSimulation } from '../logic/engine';
 import { initialData } from './initialData';
 import { normalizeProjectData } from '../lib/projectDataNormalizer';
 import { parseProject } from '../lib/projectSchema';
+import { repairPlan } from '../lib/repairPlan';
 
 interface Snapshot {
     data: ProjectData;
@@ -27,13 +28,14 @@ export interface PlanStore extends PlanState {
     // The last valid plan, kept while the current entry has an error.
     stale: Snapshot | null;
     comparison: (PlanState & { external: boolean }) | null;
-    setData: (data: unknown, source?: PlanStore['source']) => void;
+    // Both return what had to be settled in a plan from an earlier version.
+    setData: (data: unknown, source?: PlanStore['source']) => string[];
     updateData: (updater: (prev: ProjectData) => ProjectData) => void;
     reset: () => void;
     markSaved: (data: ProjectData, destination: Destination) => void;
     forgetSaved: (destination: 'device' | 'cloud') => void;
     pin: () => void;
-    compareWith: (input: unknown, source?: 'file' | 'plan') => void;
+    compareWith: (input: unknown, source?: 'file' | 'plan') => string[];
     restore: () => void;
     unpin: () => void;
 }
@@ -74,7 +76,9 @@ export const useStore = create<PlanStore>((set, get) => ({
     error: null, stale: null, comparison: null,
     setData: (input, source = 'file') => {
         // External data is committed only after both validation and simulation succeed.
-        set({ ...planState(input, source), planId: get().planId + 1, error: null, stale: null, comparison: null });
+        const { plan, notes } = repairPlan(input);
+        set({ ...planState(plan, source), planId: get().planId + 1, error: null, stale: null, comparison: null });
+        return notes;
     },
     updateData: updater => {
         const previous = get();
@@ -86,7 +90,7 @@ export const useStore = create<PlanStore>((set, get) => ({
             set({ ...next, stale, source, dirty: true, copies: [] });
         }
     },
-    reset: () => get().setData(initialData, 'sample'),
+    reset: () => { get().setData(initialData, 'sample'); },
     markSaved: (data, destination) => set(state => syncCopies(state, destination, data)),
     forgetSaved: destination => set(state => syncCopies(state, destination)),
     pin: () => {
@@ -94,7 +98,9 @@ export const useStore = create<PlanStore>((set, get) => ({
         if (!error) set({ comparison: { data, results, copies, dirty, source, external: false } });
     },
     compareWith: (input, source = 'file') => {
-        set({ comparison: { ...planState(input, source), external: true } });
+        const { plan, notes } = repairPlan(input);
+        set({ comparison: { ...planState(plan, source), external: true } });
+        return notes;
     },
     restore: () => {
         const { comparison } = get();

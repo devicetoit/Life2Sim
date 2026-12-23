@@ -61,3 +61,14 @@ it('shows worse outcomes when returns, prices or pay disappoint', () => {
     expect(risks[3].age).toBe(100);
     expect(stressTests(plans.retired).map(r => r.id)).toEqual(['prices', 'longevity']);
 });
+
+it('keeps lifelong pensions and costs going in the longevity test', () => {
+    const manual = structuredClone(plans.sample);
+    manual.settings.policy!.publicPensionAutoCalculationEnabled = false;
+    const extended = structuredClone(manual);
+    extended.settings.endAge = 100;
+    for (const row of extended.incomes) if (row.category === 'public_pension') row.endAge = 110;
+    for (const row of extended.personalFixedCosts) if (row.endAge === 95) row.endAge = 110;
+    const longevity = stressTests(manual).find(r => r.id === 'longevity')!;
+    expect(longevity.total).toBeCloseTo(calculateSimulation(extended).at(-1)!.assets.total);
+});

@@ -50,8 +50,10 @@ export function createPortfolio(data: ProjectData) {
     let contributionYears = 0;
     const cashTotal = () => cash.reduce((sum, a) => sum + a.amount, 0);
 
-    // Whether the whole balance moves to cash at this age.
-    const transfers = (account: Balance, age: number) => account.type !== 'cash' && age >= transferAge(settings, account.type)
+    // Whether the whole balance moves to cash at this age. Survivors receive the DC balance at once.
+    const inherited = (account: Balance, age: number) => account.type === 'dc' && !!settings.deathAge && age >= settings.deathAge;
+    const transfers = (account: Balance, age: number) => inherited(account, age)
+        || account.type !== 'cash' && age >= transferAge(settings, account.type)
         && !(account.type === 'investment' && age >= (withdrawalAge(settings) ?? Infinity));
 
     function grow() {

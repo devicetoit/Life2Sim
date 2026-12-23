@@ -364,3 +364,32 @@ it('asks before discarding a partly entered plan, but not an untouched one', asy
     click('閉じる');
     expect(screen.queryByRole('dialog')).toBeNull();
 }, 15000);
+
+it('moves the mark to the remaining error when one of two is corrected', async () => {
+    await mount();
+    const birth = () => screen.getAllByLabelText('生年')[1];
+    const end = () => screen.getByLabelText('終了年齢');
+    const invalid = (field: HTMLElement) => field.getAttribute('aria-invalid') === 'true';
+    const enter = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    enter(end(), '9');
+    enter(birth(), '198');
+    expect([invalid(end()), invalid(birth())]).toEqual([false, true]);
+    enter(end(), '95');
+    expect([invalid(end()), invalid(birth())]).toEqual([false, true]);
+    enter(end(), '9');
+    enter(birth(), '1992');
+    expect([invalid(end()), invalid(birth())]).toEqual([true, false]);
+    enter(end(), '95');
+    expect(app().error).toBeNull();
+}, 15000);
+
+it('loads a plan from an earlier version and says what was settled', async () => {
+    await mount();
+    click('保存・読込を開く');
+    const old = structuredClone(app().data);
+    old.housing.price = 5200;
+    const file = new File([JSON.stringify(old)], 'old.json', { type: 'application/json' });
+    await userEvent.setup().upload(screen.getByLabelText('JSONファイルを選択'), file);
+    await screen.findByText(/JSONからプランを読み込みました。.*購入価格を5000万円に/);
+    expect(app().data.housing.price).toBe(5000);
+}, 15000);

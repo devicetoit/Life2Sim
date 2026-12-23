@@ -4,6 +4,8 @@ import { initialData } from '../store/initialData';
 import { starterPlan } from './planEdits';
 import { projection, difference, spendingGroups, byYear } from './projection';
 import { annualCsv } from './annualColumns';
+import { normalizeProjectData } from './projectDataNormalizer';
+import { planWarnings } from './planWarnings';
 
 describe('decision summaries', () => {
     it('distinguishes liquidity and total assets and never supplies a substitute year', () => {
@@ -48,4 +50,13 @@ describe('decision summaries', () => {
         expect(header).toContain('家賃・頭金・維持費');
         for (const row of rows) expect(row.split(',')).toHaveLength(header.split(',').length);
     });
+});
+
+it('checks the mortgage credit limit of files that do not state whether to claim it', () => {
+    const plan = structuredClone(normalizeProjectData(initialData));
+    plan.housing.mortgageTaxCreditMaxLoanBalance = 9000;
+    const warned = () => planWarnings(plan, calculateSimulation(plan)).some(w => w.text.includes('参考値'));
+    expect(warned()).toBe(false);
+    delete plan.housing.mortgageTaxCreditEnabled;
+    expect(warned()).toBe(true);
 });

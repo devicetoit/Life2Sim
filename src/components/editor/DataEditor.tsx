@@ -3,6 +3,7 @@ import { CalendarDays, ChevronRight, CircleDollarSign, FolderOpen, GraduationCap
     Maximize2, PiggyBank, Receipt, RotateCcw, SlidersHorizontal, Users, Wallet, X, type LucideIcon } from 'lucide-react';
 import { useStore } from '../../store';
 import { formatWholeMan } from '../../lib/format';
+import { listProblems } from '../../lib/projectSchema';
 import type { Section } from '../../lib/sections';
 import type { CloudPlan } from '../../lib/useCloudPlan';
 import type { ProjectData } from '../../types';
@@ -52,6 +53,8 @@ export default function DataEditor({ section, select, toggle, expanded, cloud, y
 
     const messageId = useId();
     const touched = useRef('');
+    // The field that brought in each problem. Several can be open while only the first is reported.
+    const causes = useRef(new Map<string, string>());
     const [culprit, setCulprit] = useState('');
     const [removal, setRemoval] = useState<{ label: string; before: ProjectData; after: ProjectData }>();
     // Any later change ends the offer, because undoing would discard that change as well.
@@ -65,7 +68,13 @@ export default function DataEditor({ section, select, toggle, expanded, cloud, y
         const before = useStore.getState();
         updateData(updater);
         const after = useStore.getState();
-        if (after.error && !before.error) setCulprit(touched.current);
+        if (after.error) {
+            const known = new Set(before.error ? listProblems(before.data) : []);
+            for (const problem of listProblems(after.data)) {
+                if (!known.has(problem)) causes.current.set(problem, touched.current);
+            }
+            setCulprit(causes.current.get(after.error) ?? '');
+        }
         if (removed && after.data !== before.data) setRemoval({ label: removed, before: before.data, after: after.data });
     };
     return <div className="data-editor">

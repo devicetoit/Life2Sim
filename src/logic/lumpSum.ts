@@ -1,6 +1,7 @@
 import type { Person, ProjectData } from '../types';
 import { DEFAULT_SERVICE_YEARS, lumpSumTaxManYen } from '../rules/policyRules';
 import tax from '../rules/tax.json';
+import { grossAtAge } from './salary';
 
 const { dc_after_retirement_years: AFTER, retirement_after_dc_years: BEFORE } = tax.retirement_income.overlap;
 
@@ -10,7 +11,7 @@ export function dcLumpSumTax(data: ProjectData, self: Person) {
     const service = data.settings.policy?.retirementYearsOfService ?? DEFAULT_SERVICE_YEARS;
     const retirementPay = (year: number) => data.incomes.reduce((sum, row) => {
         const age = year - self.birthYear;
-        return row.personId === self.id && row.category === 'retirement' && age >= row.startAge && age <= row.endAge ? sum + row.amount : sum;
+        return row.personId === self.id && row.category === 'retirement' && age >= row.startAge && age <= row.endAge ? sum + grossAtAge(row, age) : sum;
     }, 0);
     let paid: { year: number; tenure: number } | undefined;
 

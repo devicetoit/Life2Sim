@@ -135,6 +135,24 @@ function* findLivingCut(data: ProjectData) {
     return high / 10;
 }
 
+// Pensions and regular costs entered up to the end of the plan are meant to last for life.
+function liveUntil(data: ProjectData, endAge: number): ProjectData {
+    const { settings, people } = data;
+    const extra = endAge - settings.endAge;
+    const lastYear = settings.baseYear + settings.endAge - settings.startAge;
+    const extend = <T extends { endAge?: number }>(row: T, personId?: string): T => {
+        const person = people.find(p => p.id === personId);
+        const age = person ? lastYear - person.birthYear : settings.endAge;
+        return row.endAge != null && row.endAge >= age ? { ...row, endAge: Math.max(row.endAge, age + extra) } : row;
+    };
+    return {
+        ...patchSettings(data, { endAge }),
+        incomes: data.incomes.map(row => /pension$/.test(row.category) ? extend(row, row.personId) : row),
+        personalFixedCosts: data.personalFixedCosts.map(row => extend(row, row.target === 'family' ? undefined : row.personId)),
+        events: data.events.map(row => row.type === 'periodic' ? extend(row) : row)
+    };
+}
+
 // Conditions the user cannot control, each applied to the whole plan.
 function* runStressTests(data: ProjectData) {
     const { settings } = data;
@@ -157,7 +175,7 @@ function* runStressTests(data: ProjectData) {
         plan: { ...data, incomes: data.incomes.map(row => row.category === 'salary'
             ? { ...row, amount: row.amount * 0.9, peakAmount: row.peakAmount == null ? undefined : row.peakAmount * 0.9 } : row) }
     });
-    if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: patchSettings(data, { endAge: 100 }) });
+    if (settings.endAge < 100) tests.push({ id: 'longevity', label: '100歳まで生きる', plan: liveUntil(data, 100) });
     const risks = [];
     for (const { id, label, plan } of tests) {
         yield;

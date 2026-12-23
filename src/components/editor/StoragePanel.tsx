@@ -5,6 +5,7 @@ import type { CloudPlan } from '../../lib/useCloudPlan';
 import { loadDevice, parseFile, removeDevice, saveDevice, deviceHasPlan, readPlanFile } from '../../lib/settingsAdapter';
 import { usePlanNotice, type Notice } from '../../lib/usePlanNotice';
 import { downloadText } from '../../lib/download';
+import { describeRepairs } from '../../lib/repairPlan';
 import { parameterText, consultationText } from '../../lib/exportPlan';
 
 function NoticeText({ text, failed }: Notice) {
@@ -73,8 +74,8 @@ export function StoragePanel({ cloud }: { cloud: CloudPlan }) {
 
     const compare = (candidate: unknown, source: 'file' | 'plan' = 'file') => {
         if (comparison && !window.confirm('現在の比較元を別のプランに置き換えますか？')) return;
-        useStore.getState().compareWith(candidate, source);
-        success('比較元に設定しました。現在の入力内容はそのままです。');
+        const notes = useStore.getState().compareWith(candidate, source);
+        success('比較元に設定しました。現在の入力内容はそのままです。' + describeRepairs(notes));
     };
     const read = async (file?: File, compareOnly = false) => {
         if (!file || loading) return;
@@ -88,8 +89,7 @@ export function StoragePanel({ cloud }: { cloud: CloudPlan }) {
             if (data !== state.data || comparison !== state.comparison) throw new Error('編集中の内容が変わりました。もう一度読み込んでください。');
             if (compareOnly) return compare(next);
             if (!replace()) return;
-            setData(next, 'file');
-            success('JSONからプランを読み込みました。');
+            success('JSONからプランを読み込みました。' + describeRepairs(setData(next, 'file')));
         } catch (e) {
             if (mounted.current && useStore.getState().planId === planId) fail(e);
         } finally {
@@ -99,8 +99,7 @@ export function StoragePanel({ cloud }: { cloud: CloudPlan }) {
     const load = () => attempt(() => {
         const plan = loadDevice();
         if (!replace()) return;
-        setData(plan, 'device');
-        success('この端末から読み込みました。');
+        success('この端末から読み込みました。' + describeRepairs(setData(plan, 'device')));
     });
     const save = () => attempt(() => {
         if (deviceHasPlan() && !window.confirm('この端末に保存済みのプランを上書きしますか？')) return;
@@ -152,9 +151,9 @@ export function StoragePanel({ cloud }: { cloud: CloudPlan }) {
                 <button disabled={!text.trim()} onClick={() => attempt(() => {
                     const next = parseFile(text);
                     if (!replace()) return;
-                    setData(next, 'plan');
+                    const notes = setData(next, 'plan');
                     setText('');
-                    success('貼り付けたJSONを読み込みました。');
+                    success('貼り付けたJSONを読み込みました。' + describeRepairs(notes));
                 })}>テキストから読込</button>
                 <button disabled={!text.trim() || !!error} onClick={() => attempt(() => compare(parseFile(text), 'plan'))}>比較元に設定</button>
             </div>

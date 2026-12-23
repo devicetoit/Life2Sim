@@ -73,10 +73,10 @@ it('rejects obsolete references and impossible combinations without changing the
     for (const data of [
         { ...base, people: [...base.people, base.people[0]] },
         { ...base, assets: [...base.assets, base.assets[1]] },
-        { ...base, incomes: [{ ...base.incomes[0], personId: 'unknown' }] },
-        { ...base, contributions: [{ ...base.contributions[0], targetAssetIdAfterEnd: 'unknown' }] },
+        { ...base, incomes: [{ ...base.incomes[0], amount: -1 }] },
+        { ...base, contributions: [{ ...base.contributions[0], frequency: 'weekly' }] },
         { ...base, educationPlans: [{ ...base.educationPlans[0], childId: 'p1' }] },
-        { ...base, housing: { ...base.housing, price: base.housing.price + 1 } },
+        { ...base, housing: { ...base.housing, loanTerm: 0 } },
         { ...base, settings: { ...base.settings, startAge: 1000 } }
     ]) {
         expect(() => state().setData(data)).toThrow();

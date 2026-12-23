@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import type { ProjectData } from '../types';
 import socialInsurance from '../rules/social_insurance.json';
 
 const number = (min: number, max: number) => z.number().check(z.minimum(min), z.maximum(max));
@@ -119,30 +120,31 @@ const labels: Record<string, string> = {
     bonusPaymentsPerYear: '賞与回数', annualGrowthRate: '年成長率', annualDecayRate: '減衰率'
 };
 
-function unique(items: string[], field: string) {
-    if (new Set(items).size !== items.length) throw new Error(field + 'が重複しています。');
+type Parsed = z.infer<typeof schema>;
+
+function describe(issue: z.core.$ZodIssue, input: unknown) {
+    const path = issue.path.map(key => typeof key === 'number' ? (key + 1) + '件目' : labels[String(key)] ?? String(key)).join(' / ');
+    if (path === '基本設定・制度 / 開始年齢') {
+        // The start age also follows from the birth year and the start year.
+        const value = (input as { settings: { startAge: unknown } }).settings.startAge;
+        return '開始年齢が' + value + '歳になっています。生年・開始年・開始年齢を確認してください。';
+    }
+    const percentage = ['annualGrowthRate', 'annualDecayRate', 'salaryBonusRatio', 'investmentTaxRate',
+        'livingCostFactor', 'independentChildFactor'].includes(String(issue.path.at(-1)));
+    const bound = (value: number | bigint) => percentage ? Number(value) * 100 + '%' : String(value);
+    const help = issue.code === 'too_small' ? bound(issue.minimum) + '以上で入力してください。'
+        : issue.code === 'too_big' ? bound(issue.maximum) + '以下で入力してください。'
+        : issue.code === 'invalid_type' && issue.expected === 'integer' ? '整数で入力してください。'
+        : '必須項目・形式・数値の範囲を確認してください。';
+    return (path || '設定ファイル') + '：' + help;
 }
 
-export function parseProject(input: unknown) {
-    const parsed = schema.safeParse(input);
-    if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        const path = issue.path.map(key => typeof key === 'number' ? (key + 1) + '件目' : labels[String(key)] ?? String(key)).join(' / ');
-        if (path === '基本設定・制度 / 開始年齢') {
-            // The start age also follows from the birth year and the start year.
-            const value = (input as { settings: { startAge: unknown } }).settings.startAge;
-            throw new Error('開始年齢が' + value + '歳になっています。生年・開始年・開始年齢を確認してください。');
-        }
-        const percentage = ['annualGrowthRate', 'annualDecayRate', 'salaryBonusRatio', 'investmentTaxRate',
-            'livingCostFactor', 'independentChildFactor'].includes(String(issue.path.at(-1)));
-        const bound = (value: number | bigint) => percentage ? Number(value) * 100 + '%' : String(value);
-        const help = issue.code === 'too_small' ? bound(issue.minimum) + '以上で入力してください。'
-            : issue.code === 'too_big' ? bound(issue.maximum) + '以下で入力してください。'
-            : issue.code === 'invalid_type' && issue.expected === 'integer' ? '整数で入力してください。'
-            : '必須項目・形式・数値の範囲を確認してください。';
-        throw new Error((path || '設定ファイル') + '：' + help);
-    }
-    const d = parsed.data;
+// Conditions between fields, in the order in which they are reported.
+function conflicts(d: Parsed) {
+    const found: string[] = [];
+    const unique = (items: string[], field: string) => {
+        if (new Set(items).size !== items.length) found.push(field + 'が重複しています。');
+    };
     for (const field of ['people', 'assets', 'incomes', 'events', 'contributions', 'personalFixedCosts', 'livingCostSteps'] as const) {
         unique(d[field].map(item => item.id), labels[field] + 'のID');
     }
@@ -152,30 +154,30 @@ export function parseProject(input: unknown) {
     for (const plan of d.educationPlans) unique((plan.stages ?? []).map(s => s.id), '教育区分のID');
 
     const self = d.people.filter(p => p.relation === 'self');
-    if (self.length !== 1) throw new Error('家族構成で本人を1人指定してください。');
-    if (d.people.filter(p => p.relation === 'spouse').length > 1) throw new Error('配偶者は1人だけ指定できます。');
+    if (self.length !== 1) found.push('家族構成で本人を1人指定してください。');
+    if (d.people.filter(p => p.relation === 'spouse').length > 1) found.push('配偶者は1人だけ指定できます。');
     const { startAge, endAge, baseYear, policy, deathAge } = d.settings;
-    if (endAge < startAge) throw new Error('基本設定の終了年齢は開始年齢以降にしてください。');
-    if (baseYear !== self[0].birthYear + startAge) throw new Error('本人の生年と開始年齢の合計を開始年に合わせてください。');
-    if (deathAge && (deathAge < startAge || deathAge > endAge)) throw new Error('もしもの年齢を試算期間内に設定してください。');
-    if ((policy?.nationalPensionStartAge ?? 20) > (policy?.nationalPensionEndAge ?? 59)) throw new Error('国民年金の加入期間を確認してください。');
-    if ((policy?.nisaLifetimeUsedManYen ?? 0) > (policy?.nisaLifetimeLimitManYen ?? 1800)) throw new Error('NISA既使用枠が生涯枠を超えています。');
-    if (!d.assets.some(a => a.type === 'cash')) throw new Error('現金口座を1件以上残してください。');
-    if (d.contributions.some(row => !d.assets.some(a => a.id === row.assetId))) throw new Error('積立の対象資産がありません。');
+    if (endAge < startAge) found.push('基本設定の終了年齢は開始年齢以降にしてください。');
+    if (self.length && baseYear !== self[0].birthYear + startAge) found.push('本人の生年と開始年齢の合計を開始年に合わせてください。');
+    if (deathAge && (deathAge < startAge || deathAge > endAge)) found.push('もしもの年齢を試算期間内に設定してください。');
+    if ((policy?.nationalPensionStartAge ?? 20) > (policy?.nationalPensionEndAge ?? 59)) found.push('国民年金の加入期間を確認してください。');
+    if ((policy?.nisaLifetimeUsedManYen ?? 0) > (policy?.nisaLifetimeLimitManYen ?? 1800)) found.push('NISA既使用枠が生涯枠を超えています。');
+    if (!d.assets.some(a => a.type === 'cash')) found.push('現金口座を1件以上残してください。');
+    if (d.contributions.some(row => !d.assets.some(a => a.id === row.assetId))) found.push('積立の対象資産がありません。');
     if (d.contributions.some(row => row.targetAssetIdAfterEnd && !d.assets.some(a => a.id === row.targetAssetIdAfterEnd))) {
-        throw new Error('積立終了後の移動先資産がありません。');
+        found.push('積立終了後の移動先資産がありません。');
     }
     const people = new Set(d.people.map(person => person.id));
     if (d.incomes.some(row => !people.has(row.personId)) ||
         d.personalFixedCosts.some(row => row.target === 'person' && !people.has(row.personId ?? ''))) {
-        throw new Error('収入・固定費の対象者が家族構成にありません。');
+        found.push('収入・固定費の対象者が家族構成にありません。');
     }
     if (d.educationPlans.some(plan => !d.people.some(p => p.id === plan.childId && p.relation === 'child'))) {
-        throw new Error('教育費の対象者を家族構成の「子」に指定してください。');
+        found.push('教育費の対象者を家族構成の「子」に指定してください。');
     }
     function checkDates(items: { startAge?: number; endAge?: number }[], label: string) {
         const index = items.findIndex(item => (item.startAge ?? 0) > (item.endAge ?? 130));
-        if (index >= 0) throw new Error(label + 'の' + (index + 1) + '件目の終了年齢は開始年齢以降にしてください。');
+        if (index >= 0) found.push(label + 'の' + (index + 1) + '件目の終了年齢は開始年齢以降にしてください。');
     }
     checkDates(d.incomes, '収入');
     checkDates(d.personalFixedCosts, '生活費・固定費');
@@ -186,11 +188,25 @@ export function parseProject(input: unknown) {
         checkDates(plan.stages ?? [], '教育費（' + person?.name + '）');
     });
     const peak = d.incomes.findIndex(row => (row.peakAge == null) !== (row.peakAmount == null));
-    if (peak >= 0) throw new Error('収入の' + (peak + 1) + '件目でピーク年齢とピーク金額を両方入力するか、両方空欄にしてください。');
+    if (peak >= 0) found.push('収入の' + (peak + 1) + '件目でピーク年齢とピーク金額を両方入力するか、両方空欄にしてください。');
     const h = d.housing;
     if (!h.rentOnly && Math.abs(h.price - h.downPayment - h.loanAmount) > 0.00001) {
-        throw new Error('住宅の購入価格と、頭金・借入額の合計を合わせてください。');
+        found.push('住宅の購入価格と、頭金・借入額の合計を合わせてください。');
     }
-    if (!h.rentOnly && h.loanAmount > 0 && h.loanTerm === 0) throw new Error('ローン返済期間は1年以上にしてください。');
-    return d;
+    if (!h.rentOnly && h.loanAmount > 0 && h.loanTerm === 0) found.push('ローン返済期間は1年以上にしてください。');
+    return found;
+}
+
+export function parseProject(input: unknown) {
+    const parsed = schema.safeParse(input);
+    if (!parsed.success) throw new Error(describe(parsed.error.issues[0], input));
+    const [conflict] = conflicts(parsed.data);
+    if (conflict) throw new Error(conflict);
+    return parsed.data;
+}
+
+// Every problem of a plan being edited, worded as parseProject reports the first one.
+export function listProblems(data: ProjectData) {
+    const parsed = schema.safeParse(data);
+    return [...(parsed.error?.issues ?? []).map(issue => describe(issue, data)), ...conflicts(data as Parsed)];
 }

@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from './supabaseClient';
 import { deleteUserSettings, fetchUserSettings, saveUserSettings } from './userSettingsRepository';
 import { usePlanNotice } from './usePlanNotice';
+import { describeRepairs } from './repairPlan';
 import { useStore } from '../store';
 
 export function useCloudPlan() {
@@ -59,9 +60,9 @@ export function useCloudPlan() {
             if (action === 'load') {
                 if (!stored) throw new Error('クラウドにはまだプランがありません。');
                 if (!window.confirm('現在の入力と比較を破棄して、クラウドの' + label + 'を読み込みますか？')) return;
-                start.setData(stored.settings, 'cloud');
+                const notes = start.setData(stored.settings, 'cloud');
                 owner.version = version;
-                setNotice({ text: 'クラウドから読み込みました。', failed: false });
+                setNotice({ text: 'クラウドから読み込みました。' + describeRepairs(notes), failed: false });
                 return;
             }
             if (owner.version !== undefined && owner.version !== version) {

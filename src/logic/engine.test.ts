@@ -165,3 +165,19 @@ function verifyTotals(data: typeof initialData, scenario: string) {
         previous = row.assets.total;
     }
 }
+
+it('offsets the survivor pension with the pension entered by hand, not with an estimate', () => {
+    const plan = sample();
+    plan.settings.deathAge = 64;
+    plan.settings.policy!.publicPensionAutoCalculationEnabled = false;
+    const survivor = (amount: number, name: string) => {
+        const incomes = plan.incomes.filter(row => row.category !== 'public_pension');
+        if (amount) incomes.push({ id: 'own', personId: 'p2', name, category: 'public_pension', amount, startAge: 65, endAge: 95 });
+        return calculateSimulation({ ...plan, incomes }).find(r => r.age === 70)!.income.survivorPension;
+    };
+    const full = survivor(0, '');
+    expect(full).toBeCloseTo(93.3, 1);
+    expect(survivor(80, '公的年金')).toBeCloseTo(full);
+    expect(survivor(20, '老齢厚生年金')).toBeCloseTo(full - 20);
+    expect(survivor(500, '公的年金')).toBe(0);
+});

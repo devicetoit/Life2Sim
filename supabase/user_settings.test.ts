@@ -72,3 +72,13 @@ it('prevents moving a plan to another owner', async () => {
     await expect(db.query('update public.user_settings set user_id = $1', [second]))
         .rejects.toMatchObject({ code: '42501' });
 });
+
+it('accepts a plan up to 256 KiB and rejects a larger one', async () => {
+    const fits = JSON.stringify({ note: 'x'.repeat(200000) });
+    expect((await db.query('update public.user_settings set settings = $1::jsonb where user_id = $2 returning user_id',
+        [fits, first])).rows).toEqual([{ user_id: first }]);
+    // A failed statement aborts the test transaction, so this check comes last.
+    const big = JSON.stringify({ note: 'x'.repeat(262144) });
+    await expect(db.query('update public.user_settings set settings = $1::jsonb where user_id = $2', [big, first]))
+        .rejects.toMatchObject({ code: '23514' });
+});

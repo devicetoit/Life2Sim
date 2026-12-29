@@ -3,6 +3,8 @@ begin;
 create table public.user_settings (
     user_id uuid primary key references auth.users(id) on delete cascade,
     settings jsonb not null check (jsonb_typeof(settings) = 'object'),
+    -- Keep each plan small; the app itself stays far below this (about 5 KB for the sample plan).
+    constraint user_settings_settings_size check (octet_length(settings::text) <= 262144),
     updated_at timestamptz not null default clock_timestamp()
 );
 alter table public.user_settings enable row level security;

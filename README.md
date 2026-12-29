@@ -61,7 +61,7 @@
 | --- | --- |
 | JSON | 編集用の全条件。ファイル選択、ドロップ、テキストの貼り付けに対応。ファイルは16MBまで。正常な入力だけを計算してから反映します。以前の版で保存したファイルに食い違いがある場合は、補って読み込み、変えた内容を表示します。 |
 | この端末 | 現在のブラウザーに1件保存。読み込みと削除は個別に行います。別のブラウザーや別の配信元とは共有しません。 |
-| クラウド | 接続設定がある場合のみ。Google認証後、アカウントごとに1件を保存・読込・削除。ログインだけで条件を置き換えません。 |
+| クラウド | 接続設定がある場合のみ。Google認証後、アカウントごとに1件を保存・読込・削除。ログインだけで条件を置き換えません。1件の上限は256KBです（見本の条件は約5KB）。 |
 | 年次表の全項目CSV | 年次表の全部門をUTF-8 BOM付きで保存。比較中は比較元と差額も含みます。 |
 | 設定一覧 TXT | 設定確認用の一覧。金額と名前も含みます。 |
 | AI相談用 MD | `public/ai_prompt_template.md`、要約、条件、年次結果、注目年をまとめたファイル。AIへの自動送信はしません。 |
@@ -82,7 +82,9 @@ npm run check
 npm run preview
 ```
 
-`npm run check` は `npm run lint`、`npm test`、`npm run build` を順に実行します。SQLのテストはメモリ上のPostgreSQLを使い、本番環境には接続しません。
+`npm run check` は `npm run lint`、`npm test`、`npm run build` を順に実行します。SQLのテストはメモリ上のPostgreSQLを使い、本番環境には接続しません。GitHub Actions でも、プルリクエストと `main` への push のたびに Node.js 22 と 24 で同じ確認をします。
+
+`supabase/user_settings.sql` は新規プロジェクト用です。サイズ上限より前に作ったプロジェクトには、`supabase/user_settings_size_limit.sql` を一度だけ実行して上限を追加します。
 
 React 18、TypeScript、Vite、Zustand、Zod、TailwindのベーススタイルとCSSを使用。グラフはSVG、年次表はHTMLです。テストはVitest、Testing Library、jsdom、PGliteで実行します。
 
